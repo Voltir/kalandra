@@ -99,7 +99,9 @@ object Main {
     )
   }
 
-  /** The checkout `env` names, or why it is no directory. */
+  /** The checkout, as `env` names it (`KALANDRA_CHECKOUT`, else `Projects/grit` in
+    * `HOME`), or why it is no directory.
+    */
   def checkout(env: Map[String, String]): Either[String, Directory] =
     Directory.of(
       env.getOrElse(
