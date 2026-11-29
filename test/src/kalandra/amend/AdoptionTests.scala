@@ -174,8 +174,8 @@ object AdoptionTests extends TestSuite {
       Adoption.candidate(stale, section("100"), version(7)) ==> Left(
         AdoptRefusal.Unapplied(
           key,
-          "edits[0].oldText was not found in p/1. It must match the file exactly, " +
-            "including whitespace and line breaks; read the file again to copy it."
+          "edits[0].oldText was not found in p/1, and none of its lines is in it. Check that " +
+            "the path names the file you mean, or read the file to copy the text."
         )
       )
     }

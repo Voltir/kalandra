@@ -1,7 +1,7 @@
 package kalandra.edge
 
 import grit.commands.caller.{Caller, Callers}
-import grit.commands.machine.MachineName
+import grit.core.host.MachineName
 import grit.core.id.{EdgeName, Sha256}
 import grit.core.identity.{Account, Realm}
 import grit.core.place.Place

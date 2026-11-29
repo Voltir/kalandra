@@ -22,7 +22,13 @@ object DelegatingTests extends TestSuite {
   private val checkout: Directory = Directory.of("/home/someone/grit").fold(sys.error, identity)
 
   private lazy val kalandra = Kalandra
-    .deployment(checkout, KalandraTests.Own, KalandraTests.Listening, KalandraTests.Calling)
+    .deployment(
+      checkout,
+      KalandraTests.Own,
+      KalandraTests.Grit,
+      KalandraTests.Listening,
+      KalandraTests.Calling
+    )
     .fold(sys.error, identity)
 
   /** A turn of the owner's in kalandra's room, believed at member. */

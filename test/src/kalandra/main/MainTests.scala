@@ -167,7 +167,13 @@ object MainTests extends TestSuite {
     test("a missing Jev key is refused, and the refusal says where kalandra reads its keys") {
       val dir = Directory.of("/home/someone/grit").fold(sys.error, identity)
       val kalandra = Kalandra
-        .deployment(dir, KalandraTests.Own, KalandraTests.Listening, KalandraTests.Calling)
+        .deployment(
+          dir,
+          KalandraTests.Own,
+          KalandraTests.Grit,
+          KalandraTests.Listening,
+          KalandraTests.Calling
+        )
         .fold(sys.error, identity)
       val env = Main
         .environment(

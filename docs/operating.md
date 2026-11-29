@@ -25,11 +25,19 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   run anywhere else would read public rows alone.
 - **Its models.** Its own turns run on Claude through Anthropic's API (`ANTHROPIC_API_KEY`), a day's
   spend capped. A turn may start a subagent (`kalandra.deployment.Kalandra.AgentTypes`): a coder in
-  `grit` (the checkout) or `kalandra` (its own checkout, `KALANDRA_REPOSITORY`, which `bin/kalandra`
-  sets to the checkout it runs from), on GLM through OpenRouter (`OPENROUTER_API_KEY`), which works in a
-  worktree under `.claude/worktrees` in that clone and commits on its own `grit/*` branch, never
+  `grit` on DeepSeek, or in `kalandra` (its own checkout, `KALANDRA_REPOSITORY`, which `bin/kalandra`
+  sets to the checkout it runs from) on GLM, each through OpenRouter (`OPENROUTER_API_KEY`), working
+  in a worktree of that repository's clone and committing on its own `grit/*` branch, never
   pushing; or a specialist on Claude Haiku, offered no tool. Both repositories are labelled
   internal, and their files believed at most at member.
+- **Its machines.** serve runs on the machine `local` and hosts `kalandra`. `grit` is held by the
+  machine `laptop`, which runs its coders' workflows one at a time: `bin/kalandra machine laptop`
+  there, beside serve, on the same database over a forward bound to the laptop's loopback. Its
+  clone is `KALANDRA_GRIT_CLONE` (default `$HOME/Projects/grit`), its worktrees under
+  `KALANDRA_GRIT_COPIES` (default `$HOME/.local/share/grit/copies/grit`). It reads its keys and
+  database login from `~/.config/grit/machine.env` (`KALANDRA_MACHINE_ENV`), mode 600, never
+  `.env`, and opens only on the grit build serve last started with: build it at the commit serve
+  was built from, from a clean tree.
 - **Its database** is `grit_kalandra` (`GRIT_DATABASE_URL`); it opens that, or a database
   whose name starts `grit_kalandra_` (a proof's copy, a restore), and refuses any other. Unlike grit's test databases it is durable: never reset or drop it.
 - **Its edge, `commands`**: grit's commands edge (ADR 0062), mounted by `kalandra.edge.Mount`

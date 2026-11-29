@@ -1,7 +1,7 @@
 package kalandra.deployment
 
 import grit.commands.caller.Callers
-import grit.core.host.Argv
+import grit.core.host.{Argv, MachineName}
 import grit.core.id.{AgentType, EdgeName, Sha256}
 import grit.core.identity.Account
 import grit.core.message.Tokens
@@ -11,9 +11,10 @@ import grit.core.spend.DailyCap
 import grit.core.tool.ToolName
 import grit.core.visibility.{Integrity, Label, Labelled, Party, Room}
 import grit.edge.http.Listen
-import grit.kit.deployment.{Assembly, DeploymentVersion, Offered, Placer}
+import grit.kit.deployment.{Assembly, DeploymentVersion, Offered, Placer, RepositoryClone}
 
 import kalandra.edge.{Mount, OwnCommands}
+import kalandra.main.Main
 import utest.*
 
 object KalandraTests extends TestSuite {
@@ -38,8 +39,11 @@ object KalandraTests extends TestSuite {
   /** kalandra's own checkout in a test. */
   val Own: Directory = Directory.of("/home/someone/kalandra").fold(sys.error, identity)
 
+  /** grit's clone on the laptop in a test, as kalandra reads it there with no variable set. */
+  val Grit: RepositoryClone = Main.grit(Map("HOME" -> "/home/laptop"))
+
   private lazy val kalandra =
-    Kalandra.deployment(checkout, Own, Listening, Calling).fold(sys.error, identity)
+    Kalandra.deployment(checkout, Own, Grit, Listening, Calling).fold(sys.error, identity)
 
   private def direct(model: String): ModelRef =
     ModelRef(ModelId.of(model).getOrElse(sys.error(model)), Some(Upstream.AnthropicApi))
@@ -104,17 +108,44 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "serve hosts grit's checkout and kalandra's own as the repositories grit and kalandra, their worktrees under .claude/worktrees in each"
+      "the laptop hosts grit from its clone in Projects/grit, its copies under .local/share/grit/copies/grit, and serve hosts kalandra's own, its worktrees under .claude/worktrees"
     ) {
-      kalandra.repositories.map(r => (r.repository.name, r.at.toString, r.copies.toString)) ==>
+      def on(m: MachineName) =
+        kalandra
+          .hostedOn(m)
+          .map(h => (h.cloned.repository.name, h.cloned.at.toString, h.cloned.copies.toString))
+      (on(Kalandra.Laptop), on(Mount.Machine)) ==> (
         Vector(
-          ("grit", "/home/someone/grit", "/home/someone/grit/.claude/worktrees"),
-          ("kalandra", "/home/someone/kalandra", "/home/someone/kalandra/.claude/worktrees")
+          ("grit", "/home/laptop/Projects/grit", "/home/laptop/.local/share/grit/copies/grit")
+        ),
+        Vector(("kalandra", "/home/someone/kalandra", "/home/someone/kalandra/.claude/worktrees"))
+      )
+    }
+
+    test("the laptop's clone of grit is where KALANDRA_GRIT_CLONE and KALANDRA_GRIT_COPIES say") {
+      val named = Main.grit(
+        Map(
+          "HOME" -> "/home/laptop",
+          "KALANDRA_GRIT_CLONE" -> "/src/grit",
+          "KALANDRA_GRIT_COPIES" -> "/var/copies"
         )
+      )
+      (named.at.toString, named.copies.toString) ==> ("/src/grit", "/var/copies")
     }
 
     test(
-      "a turn may start a coder in either repository on GLM 5.3 flash at z-ai/fp8 at medium effort, and a specialist on Claude Haiku 5.5"
+      "a conversation in grit's repository runs on the laptop, one run at a time, and every other on serve's machine"
+    ) {
+      (
+        kalandra.machines.of(Kalandra.GritRepository.place),
+        kalandra.machines.of(Kalandra.KalandraRepository.place),
+        kalandra.machines.of(Kalandra.room(checkout)),
+        kalandra.machines.runs
+      ) ==> (Kalandra.Laptop, Mount.Machine, Mount.Machine, Map(Kalandra.Laptop -> 1))
+    }
+
+    test(
+      "a turn may start grit's coder on DeepSeek V4.1 flash at Fireworks, kalandra's on GLM 5.3 flash at z-ai/fp8, each at medium effort, and a specialist on Claude Haiku 5.5"
     ) {
       kalandra.subagents.byType.values.toVector
         .sortBy(s => AgentType.value(s.agent))
@@ -122,22 +153,26 @@ object KalandraTests extends TestSuite {
           (
             AgentType.value(s.agent),
             s.ladder.rungs.map(r => (r.assignment.ref.toString, r.assignment.effort)),
+            s.spendCap.toString,
             s.requires
           )
         ) ==> Vector(
         (
           "grit-coder",
-          Vector(("z-ai/glm-5.3-flash @ z-ai/fp8", Some(Effort.Medium))),
+          Vector(("deepseek/deepseek-v4.1-flash-20260910 @ fireworks", Some(Effort.Medium))),
+          "SpendCap(0.50)",
           Integrity.WritesOut
         ),
         (
           "kalandra-coder",
           Vector(("z-ai/glm-5.3-flash @ z-ai/fp8", Some(Effort.Medium))),
+          "SpendCap(0.15)",
           Integrity.WritesOut
         ),
         (
           "specialist",
           Vector(("anthropic/claude-haiku-5-5 @ api.anthropic.com", None)),
+          "SpendCap(0.02)",
           Integrity.Member
         )
       )

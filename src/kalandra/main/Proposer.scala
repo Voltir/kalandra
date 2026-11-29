@@ -105,6 +105,9 @@ object Proposer {
           fresh,
           None,
           None,
+          Main.Unguarded,
+          None,
+          None,
           LoggerFactory.getLogger("kalandra.work")
         ) { edge =>
           Work.run(asked, text, Kalandra.ProposerTurns, under, edge, clock, fresh, println)

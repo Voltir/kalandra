@@ -8,7 +8,7 @@ import scala.concurrent.duration.DurationInt
 import grit.commands.caller.Callers
 import grit.core.agent.{Subagent, Subagents}
 import grit.core.files.Formats
-import grit.core.host.{Allowlist, Argv}
+import grit.core.host.{Allowlist, Argv, MachineName}
 import grit.core.id.AgentType
 import grit.core.identity.{Account, Identities, Realm, Vouching}
 import grit.core.message.{SpendCap, Tokens}
@@ -119,24 +119,36 @@ object Kalandra {
     */
   val Repositories: Vector[Repository] = Vector(GritRepository, KalandraRepository)
 
-  /** The coders' model: GLM 5.3 flash at Z.ai's fp8 upstream through OpenRouter, the bench's pick
-    * by cents per passing trial, 8,192 tokens a reply, at medium effort.
+  /** `laptop`: the machine that holds [[GritRepository]]'s clone and runs its coders' workflows,
+    * one at a time ([[Runs]]).
     */
-  val CoderModel: Assignment = Assignment(
-    ModelRef(
-      ModelId.of("z-ai/glm-5.3-flash").getOrElse(throw new IllegalStateException("no model id")),
-      Some(Upstream.of("z-ai/fp8").getOrElse(throw new IllegalStateException("no upstream")))
-    ),
-    8_192,
-    Some(Effort.Medium)
-  )
+  val Laptop: MachineName =
+    // A literal MachineName.of accepts.
+    MachineName.of("laptop").fold(why => throw new IllegalStateException(why), identity)
+
+  /** How many runs each machine other than serve's takes at once: [[Laptop]], one. */
+  val Runs: Map[MachineName, Int] = Map(Laptop -> 1)
+
+  /** `kalandra-coder`'s model: GLM 5.3 flash at Z.ai's fp8 upstream through OpenRouter, the
+    * bench's pick by cents per passing trial, 8,192 tokens a reply, at medium effort.
+    */
+  val CoderModel: Assignment = coderModel("z-ai/glm-5.3-flash", "z-ai/fp8")
+
+  /** `grit-coder`'s model: DeepSeek V4.1 flash at Fireworks through OpenRouter, 8,192 tokens a
+    * reply, at medium effort.
+    */
+  val GritCoderModel: Assignment =
+    coderModel("deepseek/deepseek-v4.1-flash-20260910", "fireworks")
 
   /** The specialist's model: Claude Haiku 5.5 through Anthropic's API, 2,048 tokens. */
   val SpecialistModel: Assignment =
     Assignment(direct("anthropic/claude-haiku-5-5"), 2_048, None)
 
-  /** The most one coder's run spends: 15¢. */
+  /** The most one `kalandra-coder` run spends: 15¢. */
   val CoderCap: SpendCap = spendCap("0.15")
+
+  /** The most one `grit-coder` run spends: 50¢. */
+  val GritCoderCap: SpendCap = spendCap("0.50")
 
   /** The most one specialist's run spends: 2¢. */
   val SpecialistCap: SpendCap = spendCap("0.02")
@@ -161,19 +173,22 @@ object Kalandra {
       .fold(why => throw new IllegalStateException(why), identity)
   }
 
-  /** The types a turn may start: a coder in each of [[Repositories]], `grit-coder` and
-    * `kalandra-coder`, on [[CoderModel]] under [[allowlist]], its brief believed at least as
-    * writing out, offered no push; and `specialist`, on [[SpecialistModel]], offered no tool, its
-    * brief believed at least at member's integrity.
+  /** The types a turn may start: a coder in each of [[Repositories]] under [[allowlist]], its
+    * brief believed at least as writing out, offered no push, `grit-coder` on [[GritCoderModel]]
+    * under [[GritCoderCap]] and `kalandra-coder` on [[CoderModel]] under [[CoderCap]]; and
+    * `specialist`, on [[SpecialistModel]], offered no tool, its brief believed at least at
+    * member's integrity.
     */
   val AgentTypes: Vector[Subagent] =
     Repositories.map { repository =>
+      val (model, cap) =
+        if (repository == GritRepository) (GritCoderModel, GritCoderCap) else (CoderModel, CoderCap)
       subagent(
         s"${repository.name}-coder",
         "Coder",
-        CoderModel,
+        model,
         Subagent.Tools.Coding(Vector.empty, repository, allowlist(repository)),
-        CoderCap,
+        cap,
         Integrity.WritesOut
       )
     } :+ subagent(
@@ -188,10 +203,19 @@ object Kalandra {
   /** `repository`'s clone at `at`, its working copies under `.claude/worktrees` there. */
   def clone(repository: Repository, at: Directory): RepositoryClone = {
     val path = Path.of(Directory.value(at))
-    RepositoryClone(repository, path, path.resolve(".claude").resolve("worktrees"))
+    RepositoryClone(repository, path, path.resolve(".claude").resolve("worktrees"), None)
   }
 
   // The names below are literals each `of` accepts: a refusal is a mistake in this file.
+  private def coderModel(model: String, upstream: String): Assignment = Assignment(
+    ModelRef(
+      ModelId.of(model).getOrElse(throw new IllegalStateException("no model id")),
+      Some(Upstream.of(upstream).getOrElse(throw new IllegalStateException("no upstream")))
+    ),
+    8_192,
+    Some(Effort.Medium)
+  )
+
   private def named(name: String): Repository =
     Repository.of(name).fold(why => throw new IllegalStateException(why), identity)
 
@@ -364,15 +388,17 @@ object Kalandra {
         .map(_.message)
     } yield made
 
-  /** kalandra over the checkout `checkout`, its one edge grit's commands edge listening at `at`
-    * ([[Mount.edge]]) in the checkout's room, each request from `callers`' caller; a turn there may
-    * start one of [[AgentTypes]], a coder in [[GritRepository]] working in `checkout` or in
-    * [[KalandraRepository]] working in `own`, kalandra's checkout. Why not: as [[Mount.edge]]
-    * refuses `at` or a caller, or as the deployment's parts refuse.
+  /** kalandra over the checkout `checkout`, served on [[Mount.Machine]], its one edge grit's
+    * commands edge listening at `at` ([[Mount.edge]]) in the checkout's room, each request from
+    * `callers`' caller; a turn there may start one of [[AgentTypes]], a coder in
+    * [[GritRepository]] working in `grit`, its clone on [[Laptop]], or in [[KalandraRepository]]
+    * working in `own`, kalandra's checkout on serve's machine. Why not: as [[Mount.edge]] refuses
+    * `at` or a caller, or as the deployment's parts refuse.
     */
   def deployment(
       checkout: Directory,
       own: Directory,
+      grit: RepositoryClone,
       at: Listen,
       callers: Callers
   ): Either[String, Deployment] =
@@ -404,7 +430,10 @@ object Kalandra {
           identities = identities,
           formats = Formats(_ => Vector.empty),
           subagents = subagents,
-          repositories = Vector(clone(GritRepository, checkout), clone(KalandraRepository, own))
+          repositories = Vector(grit, clone(KalandraRepository, own)),
+          machine = Mount.Machine,
+          holding = Vector(grit.repository -> Laptop),
+          runs = Runs
         )
         .left
         .map(_.message)

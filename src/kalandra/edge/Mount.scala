@@ -3,7 +3,7 @@ package kalandra.edge
 import grit.claudecode.ClaudeCode
 import grit.commands.caller.{Caller, Callers}
 import grit.commands.edge.CommandsEdge
-import grit.commands.machine.MachineName
+import grit.core.host.MachineName
 import grit.core.id.{AttesterName, EdgeName, Sha256}
 import grit.core.identity.{Account, Realm}
 import grit.core.place.Place
