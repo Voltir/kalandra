@@ -8,6 +8,7 @@ import grit.core.clock.{Clock, Fresh}
 import grit.core.edge.Console
 import grit.core.place.{Directory, Place}
 import grit.core.store.Origin
+import grit.core.visibility.Clearances
 import grit.host.checkout.Redaction
 import grit.kit.environment.Secrets
 import grit.kit.run.{KitFailure, LocalEdge}
@@ -105,7 +106,8 @@ object Proposer {
           fresh,
           None,
           None,
-          Main.Unguarded,
+          Main.unguarded,
+          Clearances.Empty,
           None,
           None,
           LoggerFactory.getLogger("kalandra.work")

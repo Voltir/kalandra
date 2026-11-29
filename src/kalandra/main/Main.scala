@@ -7,12 +7,14 @@ import scala.concurrent.duration.Duration
 import grit.assembly.estimate.CharEstimate
 import grit.chat.look.Theme
 import grit.chat.run.Chat
+import grit.core.classify.ClearedClassifier
 import grit.core.clock.{Clock, Fresh}
 import grit.core.host.MachineName
 import grit.core.id.ConversationId
 import grit.core.model.ModelId
 import grit.core.place.Directory
 import grit.core.store.Origin
+import grit.core.visibility.Clearances
 import grit.host.checkout.{LocalInstructions, Redaction}
 import grit.kit.deployment.{Deployment, RepositoryClone}
 import grit.kit.environment.Secrets
@@ -55,8 +57,8 @@ object Main {
   /** No machine guard, for the chat's and the proposer's tools: they offer reading alone, and run
     * no command for one to judge.
     */
-  val Unguarded: Left[String, Nothing] =
-    Left("kalandra's chat and proposer offer reading alone, and run no command")
+  def unguarded: ClearedClassifier =
+    ClearedClassifier.none("kalandra's chat and proposer offer reading alone, and run no command")
 
   /** `jdbc:postgresql://localhost:5432/grit_kalandra`. */
   val DefaultDatabase: String = s"jdbc:postgresql://localhost:5432/$Own"
@@ -220,7 +222,8 @@ object Main {
         clock,
         fresh,
         None,
-        Unguarded,
+        unguarded,
+        Clearances.Empty,
         None,
         None
       )
