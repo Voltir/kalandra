@@ -1,7 +1,7 @@
 package kalandra.deployment
 
 import grit.commands.caller.Callers
-import grit.core.host.{Argv, MachineName}
+import grit.core.host.{Allowlist, Argv, MachineName}
 import grit.core.id.{AgentType, EdgeName, Sha256}
 import grit.core.identity.Account
 import grit.core.message.Tokens
@@ -204,6 +204,15 @@ object KalandraTests extends TestSuite {
           .map(grit.permits),
         own.permits(argv("scripts/check", "x"))
       ) ==> (Vector(true, true, true, true), Vector(false, false, false), false)
+    }
+
+    test("a coder's builds are cleared, so they start without the guard's model; git is not") {
+      def argv(program: String) = Argv.of(program).fold(sys.error, identity)
+      def built(a: Allowlist) = a.cleared.collect { case Allowlist.Rule.Following(b, _) => b }
+      val grit = Kalandra.allowlist(Kalandra.GritRepository)
+      val own = Kalandra.allowlist(Kalandra.KalandraRepository)
+      (grit.cleared.size, built(grit), own.cleared.size, built(own)) ==>
+        (2, Vector(argv("./mill"), argv("scripts/check")), 1, Vector(argv("./mill")))
     }
 
     test("a proposer declares no schedules, no jobs and no edge") {

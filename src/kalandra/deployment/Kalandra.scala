@@ -155,21 +155,27 @@ object Kalandra {
 
   /** What a coder may run, besides reading and writing files: `git add` and `git commit` alone
     * of git's commands, and a build, `./mill` with its tasks; in grit, `scripts/check` over the
-    * suites or modules it names too. Each runs at most 20 minutes.
+    * suites or modules it names too. Each runs at most 20 minutes. The builds are cleared: one
+    * starts without the machine guard's model when every argument leads inside the copy.
     */
   def allowlist(repository: Repository): Allowlist = {
     def argv(program: String, args: String*): Argv =
       Argv.of(program, args*).fold(why => throw new IllegalStateException(why), identity)
-    val shared = Vector(
-      Allowlist.Rule.Leading(argv("git", "add")),
-      Allowlist.Rule.Leading(argv("git", "commit")),
+    val mill =
       Allowlist.Rule.Following(argv("./mill"), "the tasks to run, such as a module's compile")
-    )
     val checks = Option.when(repository == GritRepository)(
       Allowlist.Rule.Following(argv("scripts/check"), "the suites or modules to check")
     )
+    val builds = mill +: checks.toVector
     Allowlist
-      .of(shared ++ checks, 20.minutes)
+      .of(
+        Vector(
+          Allowlist.Rule.Leading(argv("git", "add")),
+          Allowlist.Rule.Leading(argv("git", "commit"))
+        ) ++ builds,
+        20.minutes,
+        cleared = builds
+      )
       .fold(why => throw new IllegalStateException(why), identity)
   }
 
