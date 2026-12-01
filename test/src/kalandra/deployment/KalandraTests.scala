@@ -146,7 +146,7 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "a turn may start grit's coder on DeepSeek V4.1 flash at Fireworks, kalandra's on GLM 5.3 flash at z-ai/fp8, each at medium effort, and a specialist on Claude Haiku 5.5"
+      "a turn may start grit's coder on DeepSeek flash at DeepSeek's API, kalandra's on GLM 5.3 flash at z-ai/fp8, each at medium effort, and a specialist on Claude Haiku 5.5"
     ) {
       kalandra.subagents.byType.values.toVector
         .sortBy(s => AgentType.value(s.agent))
@@ -160,7 +160,7 @@ object KalandraTests extends TestSuite {
         ) ==> Vector(
         (
           "grit-coder",
-          Vector(("deepseek/deepseek-v4.1-flash-20260910 @ fireworks", Some(Effort.Medium))),
+          Vector(("deepseek/deepseek-flash @ api.deepseek.com", Some(Effort.Medium))),
           "SpendCap(0.50)",
           Integrity.WritesOut
         ),

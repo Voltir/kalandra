@@ -92,18 +92,22 @@ object Kalandra {
   /** Turns' model: Claude Sonnet 5.5 through Anthropic's API, a reply at most 4,096 tokens, at
     * the model's own effort.
     */
-  val TurnModel: Assignment = Assignment(direct("anthropic/claude-sonnet-5-5"), 4_096, None)
+  val TurnModel: Assignment =
+    Assignment(direct("anthropic/claude-sonnet-5-5", Upstream.AnthropicApi), 4_096, None)
 
   /** The summary's model, and the nightly dream's: Claude Haiku 5.5 through Anthropic's API,
     * the least a model reading others' text may be, 4,096 tokens, no effort asked.
     */
-  val SummaryModel: Assignment = Assignment(direct("anthropic/claude-haiku-5-5"), 4_096, None)
+  val SummaryModel: Assignment =
+    Assignment(direct("anthropic/claude-haiku-5-5", Upstream.AnthropicApi), 4_096, None)
 
   /** The search query's model: Claude Haiku 5.5, 1,024 tokens, as short as a query is. */
-  val QueryModel: Assignment = Assignment(direct("anthropic/claude-haiku-5-5"), 1_024, None)
+  val QueryModel: Assignment =
+    Assignment(direct("anthropic/claude-haiku-5-5", Upstream.AnthropicApi), 1_024, None)
 
   /** The model closing a period grit only heard: Claude Haiku 5.5, 4,096 tokens. */
-  val HeardModel: Assignment = Assignment(direct("anthropic/claude-haiku-5-5"), 4_096, None)
+  val HeardModel: Assignment =
+    Assignment(direct("anthropic/claude-haiku-5-5", Upstream.AnthropicApi), 4_096, None)
 
   /** Which model does each job of kalandra's own turns; every pair is reached at Anthropic's API. */
   val Models: Policy = Policy.one(TurnModel, SummaryModel, QueryModel, HeardModel)
@@ -134,15 +138,15 @@ object Kalandra {
     */
   val CoderModel: Assignment = coderModel("z-ai/glm-5.3-flash", "z-ai/fp8")
 
-  /** `grit-coder`'s model: DeepSeek V4.1 flash at Fireworks through OpenRouter, 8,192 tokens a
-    * reply, at medium effort.
+  /** `grit-coder`'s model: DeepSeek flash at DeepSeek's own API, 8,192 tokens a reply, at medium
+    * effort. DeepSeek names no snapshot, so the alias moves under it.
     */
   val GritCoderModel: Assignment =
-    coderModel("deepseek/deepseek-v4.1-flash-20260910", "fireworks")
+    Assignment(direct("deepseek/deepseek-flash", Upstream.DeepSeekApi), 8_192, Some(Effort.Medium))
 
   /** The specialist's model: Claude Haiku 5.5 through Anthropic's API, 2,048 tokens. */
   val SpecialistModel: Assignment =
-    Assignment(direct("anthropic/claude-haiku-5-5"), 2_048, None)
+    Assignment(direct("anthropic/claude-haiku-5-5", Upstream.AnthropicApi), 2_048, None)
 
   /** The most one `kalandra-coder` run spends: 15¢. */
   val CoderCap: SpendCap = spendCap("0.15")
@@ -315,11 +319,11 @@ object Kalandra {
       .flatMap(r => Party.of(r.assignment.ref)) ++
       Option.when(placer == Placer.Jev)(Party.Service(Placer.JevService))).distinct
 
-  /** `model` at Anthropic's API. */
-  private def direct(model: String): ModelRef =
+  /** `model` at the API `upstream` reaches directly. */
+  private def direct(model: String, upstream: Upstream): ModelRef =
     ModelRef(
       ModelId.of(model).getOrElse(throw new IllegalStateException(s"no model id: $model")),
-      Some(Upstream.AnthropicApi)
+      Some(upstream)
     )
 
   /** The proposer's placer: none, since a proposal is one text said once in its own session. */
@@ -328,7 +332,8 @@ object Kalandra {
   /** The proposer's turns' model: Claude Opus 5.5 through Anthropic's API, a reply at most 8,192
     * tokens, at the model's own effort.
     */
-  val ProposerModel: Assignment = Assignment(direct("anthropic/claude-opus-5-5"), 8_192, None)
+  val ProposerModel: Assignment =
+    Assignment(direct("anthropic/claude-opus-5-5", Upstream.AnthropicApi), 8_192, None)
 
   /** A proposer's turn's model calls: 20. A search costs a call and few tokens, a `read` of 50 KB
     * (10,000 to 15,000 tokens as the provider counts them) a call and its tokens; when the calls
