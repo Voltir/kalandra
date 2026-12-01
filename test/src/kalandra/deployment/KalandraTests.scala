@@ -135,14 +135,14 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "a conversation in grit's repository runs on the laptop, one run at a time, and every other on serve's machine"
+      "a conversation in grit's repository runs on the laptop, two runs at a time, and every other on serve's machine"
     ) {
       (
         kalandra.machines.of(Kalandra.GritRepository.place),
         kalandra.machines.of(Kalandra.KalandraRepository.place),
         kalandra.machines.of(Kalandra.room(checkout)),
         kalandra.machines.runs
-      ) ==> (Kalandra.Laptop, Mount.Machine, Mount.Machine, Map(Kalandra.Laptop -> 1))
+      ) ==> (Kalandra.Laptop, Mount.Machine, Mount.Machine, Map(Kalandra.Laptop -> 2))
     }
 
     test(

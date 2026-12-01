@@ -31,7 +31,7 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   pushing; or a specialist on Claude Haiku, offered no tool. Both repositories are labelled
   internal, and their files believed at most at member.
 - **Its machines.** serve runs on the machine `local` and hosts `kalandra`. `grit` is held by the
-  machine `laptop`, which runs its coders' workflows one at a time: `bin/kalandra machine laptop`
+  machine `laptop`, which runs its coders' workflows two at a time: `bin/kalandra machine laptop`
   there, beside serve, on the same database over a forward bound to the laptop's loopback. Its
   clone is `KALANDRA_GRIT_CLONE` (default `$HOME/Projects/grit`), its worktrees under
   `KALANDRA_GRIT_COPIES` (default `$HOME/.local/share/grit/copies/grit`). It reads its keys and

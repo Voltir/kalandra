@@ -124,14 +124,14 @@ object Kalandra {
   val Repositories: Vector[Repository] = Vector(GritRepository, KalandraRepository)
 
   /** `laptop`: the machine that holds [[GritRepository]]'s clone and runs its coders' workflows,
-    * one at a time ([[Runs]]).
+    * two at a time ([[Runs]]), each in its own working copy.
     */
   val Laptop: MachineName =
     // A literal MachineName.of accepts.
     MachineName.of("laptop").fold(why => throw new IllegalStateException(why), identity)
 
-  /** How many runs each machine other than serve's takes at once: [[Laptop]], one. */
-  val Runs: Map[MachineName, Int] = Map(Laptop -> 1)
+  /** How many runs each machine other than serve's takes at once: [[Laptop]], two. */
+  val Runs: Map[MachineName, Int] = Map(Laptop -> 2)
 
   /** `kalandra-coder`'s model: GLM 5.3 flash at Z.ai's fp8 upstream through OpenRouter, the
     * bench's pick by cents per passing trial, 8,192 tokens a reply, at medium effort.
