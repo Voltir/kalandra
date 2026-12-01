@@ -29,9 +29,9 @@
 # Into the proof's directory, ${KALANDRA_PROOF_DIR:-$HOME/.cache/kalandra-e7}, it saves the jar it
 # proved (serve.jar), the join script that jar serves (join.sh), grit's forward rewrite at the
 # commit the jar is built against (machine-from-worker.sql), this checkout's reverse
-# (worker-from-machine.sql), this checkout's claim-session.sql, whose statements must be grit's
-# claim-session.sql's at that commit, and its reverse (claim-session-reverse.sql), each with its
-# sha256, a fresh join's output (join.txt), the whole
+# (worker-from-machine.sql), this checkout's claim-session.sql and attestations-membership.sql,
+# whose statements must be grit's files of those names at that commit, and their reverses
+# (claim-session-reverse.sql, attestations-membership-reverse.sql), each with its sha256, a fresh join's output (join.txt), the whole
 # deploy's dry-run counts (forward-dry.txt), what its re-key did (rekey-report.txt: counts, seconds,
 # refusals, what is left in the old form, how far each artifact is believed, five samples) and
 # each check's line (proof.txt), which names the
@@ -57,8 +57,8 @@
 # Refused, exit 1, before anything is started: KALANDRA_LISTEN names 7317, the checkout has
 # changes, there is no jar, the jar is not built against the grit build.mill pins (a release's
 # commit, its tag's in grit's checkout; a snapshot's, its marker's), grit's checkout has no
-# machine-from-worker.sql or claim-session.sql at that commit, or ops/claim-session.sql's ALTER
-# statements are not that claim-session.sql's, the live checkout has no jar, grit_kalandra_e7 or
+# machine-from-worker.sql, claim-session.sql or attestations-membership.sql at that commit, or the
+# ALTER statements of ops/claim-session.sql or ops/attestations-membership.sql are not grit's, the live checkout has no jar, grit_kalandra_e7 or
 # grit_kalandra_e7_join exists, something listens on 7318, 7319 or 7320, or claude is not on
 # PATH. Prints a line a check, and `edge-proof: passed`, exit 0, only when every check held. Every process it starts,
 # and every one a deploy starts, runs in a directory under its own, and is stopped by its PID only
@@ -139,10 +139,12 @@ forward_sql="$(git -C "$grit_checkout" show "$at:core/dbos/it/resources/machine-
   refuse "grit's checkout has no machine-from-worker.sql at $at"
 # A file's ALTER statements, one a line, its comments dropped and its whitespace made one space.
 alters() { sed 's/--.*$//' | tr '\n' ' ' | tr -s ' ' | tr ';' '\n' | sed 's/^ //; s/ $//' | grep '^ALTER TABLE ' || true; }
-grit_claims_sql="$(git -C "$grit_checkout" show "$at:core/dbos/it/resources/claim-session.sql")" ||
-  refuse "grit's checkout has no claim-session.sql at $at"
-[[ -n "$(alters <<<"$grit_claims_sql")" && "$(alters <<<"$grit_claims_sql")" == "$(alters <"$wt/ops/claim-session.sql")" ]] ||
-  refuse "ops/claim-session.sql's ALTER statements are not grit's claim-session.sql's at $at"
+for f in claim-session.sql attestations-membership.sql; do
+  grit_sql="$(git -C "$grit_checkout" show "$at:core/dbos/it/resources/$f")" ||
+    refuse "grit's checkout has no $f at $at"
+  [[ -n "$(alters <<<"$grit_sql")" && "$(alters <<<"$grit_sql")" == "$(alters <"$wt/ops/$f")" ]] ||
+    refuse "ops/$f's ALTER statements are not grit's $f's at $at"
+done
 [[ -f "$live/out/assembly.dest/out.jar" ]] || refuse "no live jar at $live/out/assembly.dest/out.jar"
 for d in "$restored" "$joindb"; do
   if [[ -n "$(pg psql -U grit -d postgres -At -c "SELECT 1 FROM pg_database WHERE datname = '$d'")" ]]; then
@@ -254,6 +256,8 @@ keep_file "$work/machine-from-worker.sql" machine-from-worker.sql
 keep_file "$wt/ops/worker-from-machine.sql" worker-from-machine.sql
 keep_file "$wt/ops/claim-session.sql" claim-session.sql
 keep_file "$wt/ops/claim-session-reverse.sql" claim-session-reverse.sql
+keep_file "$wt/ops/attestations-membership.sql" attestations-membership.sql
+keep_file "$wt/ops/attestations-membership-reverse.sql" attestations-membership-reverse.sql
 
 stage copy
 # ---- 1. The copy, and what it holds before anything changes it.
@@ -292,10 +296,21 @@ esac
 # deploy, as live does.
 parent_index() { sql "SELECT count(*) FROM pg_indexes WHERE schemaname = 'grit' AND tablename = 'sessions' AND indexname = 'idx_sessions_parent'"; }
 say "fact  idx_sessions_parent in the copy before any deploy: $(parent_index)"
+# Which of grit.attestations' `member` and `membership` it has: `member` while live is before
+# attestations-membership.sql, when each deploy below runs it; `membership` once live is past it,
+# when it has nothing to rewrite.
+membership_columns() { sql "SELECT coalesce(string_agg(column_name, ',' ORDER BY column_name), '') FROM information_schema.columns WHERE table_schema = 'grit' AND table_name = 'attestations' AND column_name IN ('member', 'membership')"; }
+case "$(membership_columns)" in
+  member) membership_pending=1 ;;
+  membership) membership_pending=0 ;;
+  *) membership_pending=x ;;
+esac
+[[ "$membership_pending" != x ]]; holds $? "grit.attestations has one of member and membership ($(membership_columns)): attestations-membership.sql pending $membership_pending"
 # What a rollback that reverses every data file it kept says of them, the last kept first.
-claims_reversed_first=""
-[[ "$claims_pending" != 1 ]] || claims_reversed_first="claim-session.sql reversed, "
-reversed="${claims_reversed_first}machine-from-worker.sql reversed"
+reversed_first=""
+[[ "$membership_pending" != 1 ]] || reversed_first+="attestations-membership.sql reversed, "
+[[ "$claims_pending" != 1 ]] || reversed_first+="claim-session.sql reversed, "
+reversed="${reversed_first}machine-from-worker.sql reversed"
 # Every rewritten table's place, by primary key, kept in the copy to compare after each rollback.
 pg psql -U grit -d "$restored" -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
 CREATE SCHEMA e7proof;
@@ -484,11 +499,13 @@ fingerprint() {
   echo "places changed: $(sql "$changed_q" | tr '\n' ' ')"
   echo "places under machine: $(under machine)"
   echo "claims columns: $(claims_columns)"
+  echo "attestations columns: $(membership_columns)"
 }
 fingerprint >"$work/began.txt"
 say "began $(grep -c . "$work/began.txt") facts of the copy as it began"
 mkdir -p "$work/proved"
-for f in serve.jar join.sh machine-from-worker.sql worker-from-machine.sql claim-session.sql claim-session-reverse.sql; do
+for f in serve.jar join.sh machine-from-worker.sql worker-from-machine.sql claim-session.sql claim-session-reverse.sql \
+  attestations-membership.sql attestations-membership-reverse.sql; do
   cp -- "$proof/$f" "$proof/$f.sha256" "$work/proved/"
 done
 # The deploys read this proof's files and its lines so far, which end as a passed proof's do: a
@@ -584,6 +601,10 @@ if [[ "$claims_pending" == 1 ]]; then
   grep -qxF "deploy: claim-session.sql: kept" "$dlog" && grep -qxF "deploy: rollback: claim-session-reverse.sql kept" "$dlog"
   holds $? "  and claim-session.sql, which the rollback reversed"
 fi
+if [[ "$membership_pending" == 1 ]]; then
+  grep -qxF "deploy: attestations-membership.sql: kept" "$dlog" && grep -qxF "deploy: rollback: attestations-membership-reverse.sql kept" "$dlog"
+  holds $? "  and attestations-membership.sql, which the rollback reversed"
+fi
 [[ ! -e "$plant" ]]; holds $? "  the plant fired"
 [[ "$(jq -r '.proofMidDeploy' "$repo/.claude/settings.local.json")" == kept ]]; holds $? "  the key written mid-deploy is still in the settings"
 say "fact  (b) $(grep -m 1 '^deploy: preflight: ' "$dlog" || echo "deploy: preflight said nothing of the brief")"
@@ -611,7 +632,7 @@ touch "$plant"
 stage_proof
 deploy e
 aside="$(sed -n "s/.*kept as \(${restored}_rolled_back_[0-9]*\), for a person.*/\1/p" <<<"$dlast")"
-[[ "$drc" == 2 && "$dlast" == "deploy: rolled back: the join in $repo exited 1: grit claude-code: claude mcp add failed"*"; left as it began: kalandra ${old_head:0:12}, jar ${old_jar:0:12}, ${claims_reversed_first}$restored restored from the dump taken before the deploy (the database as the deploy left it is kept as $aside, for a person to drop once satisfied), joins as before in 1 checkouts, serve answering on $listen" ]]
+[[ "$drc" == 2 && "$dlast" == "deploy: rolled back: the join in $repo exited 1: grit claude-code: claude mcp add failed"*"; left as it began: kalandra ${old_head:0:12}, jar ${old_jar:0:12}, ${reversed_first}$restored restored from the dump taken before the deploy (the database as the deploy left it is kept as $aside, for a person to drop once satisfied), joins as before in 1 checkouts, serve answering on $listen" ]]
 holds $? "(e) the deploy rolls back by restoring the dump, exit 2, naming the aside database $aside"
 grep -q "^deploy: rollback: worker-from-machine.sql raised: .*ERROR: " "$dlog"; holds $? "  after the reverse raised a server error"
 [[ -n "$aside" && "$(pg psql -U grit -d postgres -At -c "SELECT count(*) FROM pg_database WHERE datname IN ('$aside', '${restored}_restoring')")" == 1 ]]
@@ -712,12 +733,17 @@ artifacts_q="SELECT key, classification_id, integrity_id, jsonb_build_object('he
 sql "CREATE TABLE e7proof.artifacts_before AS $artifacts_q" >/dev/null
 deploy c
 X12="${proved:0:12}"
-[[ "$drc" == 0 && "$dlast" == "deploy: held: kalandra $X12 with grit $version at ${at:0:12} serving on $listen; $((1 + claims_pending)) data files kept, 2 checkouts joined" ]]
+[[ "$drc" == 0 && "$dlast" == "deploy: held: kalandra $X12 with grit $version at ${at:0:12} serving on $listen; $((1 + claims_pending + membership_pending)) data files kept, 2 checkouts joined" ]]
 holds $? "(c) the deploy holds, exit 0"
 if [[ "$claims_pending" == 1 ]]; then
   grep -qxF "deploy: dry  claim-session.sql  grit.claims session columns added  1" "$dlog" &&
     grep -qxF "deploy: claim-session.sql: kept" "$dlog" && [[ "$(claims_columns)" == 2 ]]
   holds $? "  it kept claim-session.sql, and grit.claims has both its columns"
+fi
+if [[ "$membership_pending" == 1 ]]; then
+  grep -qxF "deploy: dry  attestations-membership.sql  grit.attestations membership added  1" "$dlog" &&
+    grep -qxF "deploy: attestations-membership.sql: kept" "$dlog" && [[ "$(membership_columns)" == membership ]]
+  holds $? "  it kept attestations-membership.sql, and grit.attestations has membership in place of member"
 fi
 # A method file's worked examples are outside its digest, so each version declared before is kept.
 grep -qxF "deploy: methods: $methods_line" "$dlog"
@@ -803,7 +829,7 @@ holds $? "  its log's last line but one, and the command's, says: $over_line"
 expect 0 "  serve answers after it, not rolled back" O show '{"key":"edge-proof-window/m"}'
 [[ ! -e "$dhome/.local/state/kalandra-deploy/running" ]]; holds $? "  and the next deploy is not refused for it"
 grep -qxF "deploy: machine-from-worker.sql: nothing to rewrite" "$dlog" && grep -qxF "deploy: claim-session.sql: nothing to rewrite" "$dlog" &&
-  ! grep -q "\.sql: kept" "$dlog"
+  grep -qxF "deploy: attestations-membership.sql: nothing to rewrite" "$dlog" && ! grep -q "\.sql: kept" "$dlog"
 holds $? "  each data file's dry run counts 0, and nothing is kept"
 grep -qxF "deploy: credentials: $own kept; its digest is configured already" "$dlog"; holds $? "  and the credentials are kept as they are"
 said_d="$(tail -c +"$((log_before_d + 1))" "$clone/logs/serve.log" | grep -aiE 'idx_sessions_parent|already exists' | head -n 3)"
