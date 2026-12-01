@@ -146,33 +146,34 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "a turn may start grit's coder on DeepSeek flash at DeepSeek's API, kalandra's on GLM 5.3 flash at z-ai/fp8, each at medium effort, and a specialist on Claude Haiku 5.5"
+      "a turn may start grit's coder on DeepSeek flash at DeepSeek's API with 65,536 tokens a reply, kalandra's on GLM 5.3 flash at z-ai/fp8 with 8,192, each at medium effort, and a specialist on Claude Haiku 5.5"
     ) {
       kalandra.subagents.byType.values.toVector
         .sortBy(s => AgentType.value(s.agent))
         .map(s =>
           (
             AgentType.value(s.agent),
-            s.ladder.rungs.map(r => (r.assignment.ref.toString, r.assignment.effort)),
+            s.ladder.rungs
+              .map(r => (r.assignment.ref.toString, r.assignment.maxTokens, r.assignment.effort)),
             s.spendCap.toString,
             s.requires
           )
         ) ==> Vector(
         (
           "grit-coder",
-          Vector(("deepseek/deepseek-flash @ api.deepseek.com", Some(Effort.Medium))),
+          Vector(("deepseek/deepseek-flash @ api.deepseek.com", 65_536, Some(Effort.Medium))),
           "SpendCap(0.50)",
           Integrity.WritesOut
         ),
         (
           "kalandra-coder",
-          Vector(("z-ai/glm-5.3-flash @ z-ai/fp8", Some(Effort.Medium))),
+          Vector(("z-ai/glm-5.3-flash @ z-ai/fp8", 8_192, Some(Effort.Medium))),
           "SpendCap(0.15)",
           Integrity.WritesOut
         ),
         (
           "specialist",
-          Vector(("anthropic/claude-haiku-5-5 @ api.anthropic.com", None)),
+          Vector(("anthropic/claude-haiku-5-5 @ api.anthropic.com", 2_048, None)),
           "SpendCap(0.02)",
           Integrity.Member
         )

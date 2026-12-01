@@ -138,11 +138,14 @@ object Kalandra {
     */
   val CoderModel: Assignment = coderModel("z-ai/glm-5.3-flash", "z-ai/fp8")
 
-  /** `grit-coder`'s model: DeepSeek flash at DeepSeek's own API, 8,192 tokens a reply, at medium
-    * effort. DeepSeek names no snapshot, so the alias moves under it.
+  /** `grit-coder`'s model: DeepSeek flash at DeepSeek's own API, 65,536 tokens a reply, at medium
+    * effort. A reply's thinking counts against its tokens, and 65,536 is DeepSeek's own default
+    * in thinking mode: at 8,192 a reply could think through all of them and say nothing, which
+    * ends the run. DeepSeek bills only the tokens a reply makes, and runs medium effort as high.
+    * DeepSeek names no snapshot, so the alias moves under it.
     */
   val GritCoderModel: Assignment =
-    Assignment(direct("deepseek/deepseek-flash", Upstream.DeepSeekApi), 8_192, Some(Effort.Medium))
+    Assignment(direct("deepseek/deepseek-flash", Upstream.DeepSeekApi), 65_536, Some(Effort.Medium))
 
   /** The specialist's model: Claude Haiku 5.5 through Anthropic's API, 2,048 tokens. */
   val SpecialistModel: Assignment =
