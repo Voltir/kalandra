@@ -180,7 +180,7 @@ object KalandraTests extends TestSuite {
       )
     }
 
-    test("a coder's turn makes at most 128 model calls; the specialist's, the deployment's") {
+    test("a coder's turn makes at most 512 model calls; the specialist's, the deployment's") {
       kalandra.subagents.byType.values.toVector
         .sortBy(s => AgentType.value(s.agent))
         .map(s =>
@@ -191,7 +191,7 @@ object KalandraTests extends TestSuite {
               case Subagent.CallLimit.Deployments => None
             }
           )
-        ) ==> Vector(("grit-coder", Some(128)), ("kalandra-coder", Some(128)), ("specialist", None))
+        ) ==> Vector(("grit-coder", Some(512)), ("kalandra-coder", Some(512)), ("specialist", None))
     }
 
     test(

@@ -186,11 +186,13 @@ object Kalandra {
       .fold(why => throw new IllegalStateException(why), identity)
   }
 
-  /** A coder's model calls a turn: 128, enough to read, edit, build and commit a change, which
-    * the deployment's [[TurnCalls]] stopped short of.
+  /** A coder's model calls a turn: 512, a guard against a loop rather than the run's bound. A
+    * run is bounded by its spend cap: its window grows with each call, so each call costs more
+    * than the last, and a grit coder's 50¢ ends it near 400 calls. At 128 a run stopped half
+    * done, as its next turn is only one a reviewer begins.
     */
   val CoderCalls: Subagent.CallLimit =
-    Subagent.CallLimit.of(128).fold(why => throw new IllegalStateException(why), identity)
+    Subagent.CallLimit.of(512).fold(why => throw new IllegalStateException(why), identity)
 
   /** The types a turn may start: a coder in each of [[Repositories]] under [[allowlist]], its
     * brief believed at least as writing out, offered no push, `grit-coder` on [[GritCoderModel]]
