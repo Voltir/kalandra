@@ -179,11 +179,18 @@ object Kalandra {
       .fold(why => throw new IllegalStateException(why), identity)
   }
 
+  /** A coder's model calls a turn: 40, enough to read, edit, build and commit a change, which
+    * the deployment's [[TurnCalls]] stopped short of.
+    */
+  val CoderCalls: Subagent.CallLimit =
+    Subagent.CallLimit.of(40).fold(why => throw new IllegalStateException(why), identity)
+
   /** The types a turn may start: a coder in each of [[Repositories]] under [[allowlist]], its
     * brief believed at least as writing out, offered no push, `grit-coder` on [[GritCoderModel]]
-    * under [[GritCoderCap]] and `kalandra-coder` on [[CoderModel]] under [[CoderCap]]; and
-    * `specialist`, on [[SpecialistModel]], offered no tool, its brief believed at least at
-    * member's integrity.
+    * under [[GritCoderCap]] and `kalandra-coder` on [[CoderModel]] under [[CoderCap]], each
+    * turn of either making at most [[CoderCalls]] model calls; and `specialist`, on
+    * [[SpecialistModel]], offered no tool, its brief believed at least at member's integrity,
+    * making the deployment's [[TurnCalls]].
     */
   val AgentTypes: Vector[Subagent] =
     Repositories.map { repository =>
@@ -195,7 +202,8 @@ object Kalandra {
         model,
         Subagent.Tools.Coding(Vector.empty, repository, allowlist(repository)),
         cap,
-        Integrity.WritesOut
+        Integrity.WritesOut,
+        CoderCalls
       )
     } :+ subagent(
       "specialist",
@@ -203,7 +211,8 @@ object Kalandra {
       SpecialistModel,
       Subagent.Tools.Services(Vector.empty),
       SpecialistCap,
-      Integrity.Member
+      Integrity.Member,
+      Subagent.CallLimit.Deployments
     )
 
   /** `repository`'s clone at `at`, its working copies under `.claude/worktrees` there. */
@@ -234,11 +243,12 @@ object Kalandra {
       model: Assignment,
       tools: Subagent.Tools,
       cap: SpendCap,
-      requires: Integrity
+      requires: Integrity,
+      calls: Subagent.CallLimit
   ): Subagent = (for {
     a <- AgentType.of(agent)
     p <- Persona.of(persona)
-    s <- Subagent.of(a, p, Ladder.one(model), tools, cap, requires)
+    s <- Subagent.of(a, p, Ladder.one(model), tools, cap, requires, calls)
   } yield s).fold(why => throw new IllegalStateException(why), identity)
 
   /** A turn's window: 32,000 tokens, which holds a triage conversation and bounds what a

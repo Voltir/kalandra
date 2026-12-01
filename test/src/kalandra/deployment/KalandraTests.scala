@@ -1,6 +1,7 @@
 package kalandra.deployment
 
 import grit.commands.caller.Callers
+import grit.core.agent.Subagent
 import grit.core.host.{Allowlist, Argv, MachineName}
 import grit.core.id.{AgentType, EdgeName, Sha256}
 import grit.core.identity.Account
@@ -176,6 +177,20 @@ object KalandraTests extends TestSuite {
           Integrity.Member
         )
       )
+    }
+
+    test("a coder's turn makes at most 40 model calls; the specialist's, the deployment's") {
+      kalandra.subagents.byType.values.toVector
+        .sortBy(s => AgentType.value(s.agent))
+        .map(s =>
+          (
+            AgentType.value(s.agent),
+            s.calls match {
+              case Subagent.CallLimit.AtMost(calls) => Some(calls)
+              case Subagent.CallLimit.Deployments => None
+            }
+          )
+        ) ==> Vector(("grit-coder", Some(40)), ("kalandra-coder", Some(40)), ("specialist", None))
     }
 
     test(
