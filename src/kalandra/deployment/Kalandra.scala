@@ -183,11 +183,11 @@ object Kalandra {
       .fold(why => throw new IllegalStateException(why), identity)
   }
 
-  /** A coder's model calls a turn: 40, enough to read, edit, build and commit a change, which
+  /** A coder's model calls a turn: 128, enough to read, edit, build and commit a change, which
     * the deployment's [[TurnCalls]] stopped short of.
     */
   val CoderCalls: Subagent.CallLimit =
-    Subagent.CallLimit.of(40).fold(why => throw new IllegalStateException(why), identity)
+    Subagent.CallLimit.of(128).fold(why => throw new IllegalStateException(why), identity)
 
   /** The types a turn may start: a coder in each of [[Repositories]] under [[allowlist]], its
     * brief believed at least as writing out, offered no push, `grit-coder` on [[GritCoderModel]]
