@@ -36,8 +36,8 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   clone is `KALANDRA_GRIT_CLONE` (default `$HOME/Projects/grit`), its worktrees under
   `KALANDRA_GRIT_COPIES` (default `$HOME/.local/share/grit/copies/grit`). Like every command
   on every machine, it reads its keys and database login from the checkout's `.env`, mode 600
-  (`GRIT_DATABASE_URL` there, as the database is not the laptop's), and opens only on the grit build serve last started with: build it at the commit serve
-  was built from, from a clean tree.
+  (`GRIT_DATABASE_URL` there, as the database is not the laptop's), and opens only on the grit
+  build serve last started with: build it at the commit serve was built from, from a clean tree.
 - **Its database** is `grit_kalandra` (`GRIT_DATABASE_URL`); it opens that, or a database
   whose name starts `grit_kalandra_` (a proof's copy, a restore), and refuses any other. Unlike grit's test databases it is durable: never reset or drop it.
 - **Its edge, `commands`**: grit's commands edge (ADR 0062), mounted by `kalandra.edge.Mount`
