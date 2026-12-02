@@ -8,7 +8,7 @@ import scala.concurrent.duration.DurationInt
 import grit.commands.caller.Callers
 import grit.core.agent.{Subagent, Subagents}
 import grit.core.files.Formats
-import grit.core.host.{Allowlist, Argv, MachineName}
+import grit.core.host.{Allowlist, Argv, MachineName, Sources}
 import grit.core.id.AgentType
 import grit.core.identity.{Account, Identities, Realm, Vouching}
 import grit.core.message.{SpendCap, Tokens}
@@ -46,6 +46,7 @@ import grit.kit.deployment.{
   Rounds
 }
 import grit.projects.plugin.{Projects, TurnCommands}
+import grit.tools.SourceTools
 
 import kalandra.edge.Mount
 import kalandra.method.Grit
@@ -160,10 +161,38 @@ object Kalandra {
   /** The most one specialist's run spends: 2¢. */
   val SpecialistCap: SpendCap = spendCap("0.02")
 
+  /** The queries of `scripts/scout` a grit coder may run, each with what must follow it as the
+    * model reads it: those that read the compiled code, and `surface`, which reads git's text;
+    * not `mcp`, a server that would hold the command open.
+    */
+  val ScoutQueries: Vector[(String, String)] = Vector(
+    "show" -> "the definitions by name, such as `Moves.ask TurnLoop.Next`, and `--body ask` for a body",
+    "tests" -> "the suite, and `--test` with the start of a test's name for one test",
+    "file" -> "the file whose imports and layout to show",
+    "uses" -> "the definitions whose every use to list",
+    "find" -> "part of a definition's name, such as `*Inbox*`",
+    "surface" -> "`--since` and the commit, such as `--since origin/main`"
+  )
+
+  /** grit's Scala as its coders read it, through [[ScoutQueries]]: `scripts/scout show`,
+    * `tests` or `file` for a read of a file, `uses` or `find` for a search.
+    */
+  val GritSources: SourceTools = SourceTools
+    .of(
+      Sources.Scala,
+      "`scripts/scout show` for definitions by name (their bodies with `--body`), " +
+        "`scripts/scout tests` for a test suite or one test, or `scripts/scout file` for a " +
+        "file's imports and layout, after `./mill __.compile` once in a new copy",
+      "`scripts/scout uses` for every use of a definition, or `scripts/scout find` for a " +
+        "definition by part of its name"
+    )
+    .fold(why => throw new IllegalStateException(why), identity)
+
   /** What a coder may run, besides reading and writing files: `git add` and `git commit` alone
     * of git's commands, and a build, `./mill` with its tasks; in grit, `scripts/check` over the
-    * suites or modules it names too. Each runs at most 20 minutes. The builds are cleared: one
-    * starts without the machine guard's model when every argument leads inside the copy.
+    * suites or modules it names, and `scripts/scout`'s [[ScoutQueries]] too. Each runs at most 20
+    * minutes. The builds and scout's queries are cleared: one starts without the machine guard's
+    * model when every argument leads inside the copy.
     */
   def allowlist(repository: Repository): Allowlist = {
     def argv(program: String, args: String*): Argv =
@@ -174,14 +203,20 @@ object Kalandra {
       Allowlist.Rule.Following(argv("scripts/check"), "the suites or modules to check")
     )
     val builds = mill +: checks.toVector
+    val scout =
+      if (repository == GritRepository)
+        ScoutQueries
+          .map((query, what) => Allowlist.Rule.Following(argv("scripts/scout", query), what))
+      else Vector.empty
+    val cleared = builds ++ scout
     Allowlist
       .of(
         Vector(
           Allowlist.Rule.Leading(argv("git", "add")),
           Allowlist.Rule.Leading(argv("git", "commit"))
-        ) ++ builds,
+        ) ++ cleared,
         20.minutes,
-        cleared = builds
+        cleared = cleared
       )
       .fold(why => throw new IllegalStateException(why), identity)
   }
@@ -224,10 +259,18 @@ object Kalandra {
       Subagent.CallLimit.Deployments
     )
 
-  /** `repository`'s clone at `at`, its working copies under `.claude/worktrees` there. */
+  /** `repository`'s clone at `at`, its working copies under `.claude/worktrees` there; grit's
+    * read through [[GritSources]].
+    */
   def clone(repository: Repository, at: Directory): RepositoryClone = {
     val path = Path.of(Directory.value(at))
-    RepositoryClone(repository, path, path.resolve(".claude").resolve("worktrees"), None)
+    RepositoryClone(
+      repository,
+      path,
+      path.resolve(".claude").resolve("worktrees"),
+      None,
+      Option.when(repository == GritRepository)(GritSources)
+    )
   }
 
   // The names below are literals each `of` accepts: a refusal is a mistake in this file.

@@ -2,7 +2,7 @@ package kalandra.deployment
 
 import grit.commands.caller.Callers
 import grit.core.agent.Subagent
-import grit.core.host.{Allowlist, Argv, MachineName}
+import grit.core.host.{Allowlist, Argv, MachineName, Sources}
 import grit.core.id.{AgentType, EdgeName, Sha256}
 import grit.core.identity.Account
 import grit.core.message.Tokens
@@ -227,8 +227,39 @@ object KalandraTests extends TestSuite {
       def built(a: Allowlist) = a.cleared.collect { case Allowlist.Rule.Following(b, _) => b }
       val grit = Kalandra.allowlist(Kalandra.GritRepository)
       val own = Kalandra.allowlist(Kalandra.KalandraRepository)
-      (grit.cleared.size, built(grit), own.cleared.size, built(own)) ==>
-        (2, Vector(argv("./mill"), argv("scripts/check")), 1, Vector(argv("./mill")))
+      (built(grit).take(2), built(own)) ==>
+        (Vector(argv("./mill"), argv("scripts/check")), Vector(argv("./mill")))
+    }
+
+    test("a grit coder runs scout's queries, cleared, but not its server; a kalandra coder none") {
+      def argv(words: String*) = Argv.of(words.head, words.tail*).fold(sys.error, identity)
+      val grit = Kalandra.allowlist(Kalandra.GritRepository)
+      val own = Kalandra.allowlist(Kalandra.KalandraRepository)
+      val queries = Vector("show", "tests", "file", "uses", "find", "surface")
+      val scout = grit.cleared.collect {
+        case Allowlist.Rule.Following(a, _) if a.program == "scripts/scout" => a.args.mkString(" ")
+      }
+      (
+        scout,
+        grit.permits(argv("scripts/scout", "show", "Moves.ask")),
+        grit.permits(argv("scripts/scout", "mcp")),
+        grit.permits(argv("scripts/scout", "show")),
+        own.permits(argv("scripts/scout", "show", "Moves.ask"))
+      ) ==> (queries, true, false, false, false)
+    }
+
+    test("grit's clone names scout as what reads its Scala; kalandra's names nothing") {
+      val at = Directory.of("/c").fold(sys.error, identity)
+      (
+        Kalandra.clone(Kalandra.GritRepository, at).sources.map(_.line(Sources.Read.Searching)),
+        Kalandra.clone(Kalandra.KalandraRepository, at).sources
+      ) ==> (
+        Some(
+          s"${Sources.Lead}`scripts/scout uses` for every use of a definition, or " +
+            "`scripts/scout find` for a definition by part of its name."
+        ),
+        None
+      )
     }
 
     test("a proposer declares no schedules, no jobs and no edge") {
