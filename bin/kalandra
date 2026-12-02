@@ -6,6 +6,7 @@
 #                                           its database (blocks)
 #   bin/kalandra chat                       the chat on this terminal, in the grit checkout's room
 #   bin/kalandra cache-report [id]          a conversation's cache use per model call (the chat's)
+#   bin/kalandra run-report [id]            how a conversation's turns spent their rounds (the chat's)
 #   bin/kalandra work [--dry] PROPOSE.md    a proposal, run in an evidence checkout `scripts/eval
 #                                           propose` wrote: serve stopped, the proposer's turns
 #                                           run, serve started again however it ends; --dry shows
@@ -368,7 +369,7 @@ case "$1" in
     exec "$java" --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED \
       -jar "$jar" "$@"
     ;;
-  cache-report)
+  cache-report | run-report)
     # Jev's key too: the deployment is refused without it, though the report calls no model.
     load_keys
     export KALANDRA_LOGS="$root/logs"

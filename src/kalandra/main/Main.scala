@@ -28,7 +28,8 @@ import kalandra.edge.Mount
   * stopped; `kalandra machine <name>`, the workflows of the machine `name` beside it; `kalandra
   * chat`, the chat on this terminal in its room; `kalandra cache-report
   * [conversation-id]`, what a conversation's model calls read from and wrote to the cache
-  * (the chat's, with no id); `kalandra work [--dry] <file>`, a proposal, [[Proposer]]; `kalandra amendments
+  * (the chat's, with no id); `kalandra run-report [conversation-id]`, how its turns spent
+  * their rounds; `kalandra work [--dry] <file>`, a proposal, [[Proposer]]; `kalandra amendments
   * <directory>`, [[Amendments]]; `kalandra export`, [[Export]], through a running serve. It reads the environment alone: `GRIT_DATABASE_URL` (default
   * [[Main.DefaultDatabase]]; kalandra opens `grit_kalandra`, or a database whose name starts
   * `grit_kalandra_`, and refuses any other, [[Main.environment]]) and `KALANDRA_CHECKOUT`, the grit checkout its
@@ -147,7 +148,10 @@ object Main {
       case "work" :: rest =>
         // DBOS's threads are non-daemon: the process ends here, once the run has ended.
         Proposer.run(sys.env, rest.toVector, java.nio.file.Path.of("")).map(_ => sys.exit(0))
-      case "cache-report" :: id if id.sizeIs <= 1 => cacheReport(sys.env, id.headOption)
+      case "cache-report" :: id if id.sizeIs <= 1 =>
+        report(sys.env, "cache-report", id.headOption, Kit.cacheReport)
+      case "run-report" :: id if id.sizeIs <= 1 =>
+        report(sys.env, "run-report", id.headOption, Kit.runReport)
       case List("amendments", into) =>
         Amendments.run(sys.env, java.nio.file.Path.of(into)).map(n => println(s"$n amendments"))
       case List("export", project, into) =>
@@ -155,7 +159,7 @@ object Main {
       case _ =>
         Left(
           "usage: kalandra serve | kalandra machine <name> | kalandra chat | " +
-            "kalandra cache-report [conversation-id] | " +
+            "kalandra cache-report [conversation-id] | kalandra run-report [conversation-id] | " +
             "kalandra work [--dry] <file> | kalandra amendments <directory> | " +
             "kalandra export <project> <directory>"
         )
@@ -262,14 +266,19 @@ object Main {
     }
   }
 
-  /** The cache report of the conversation `id`, or, with none, of the one `kalandra chat` holds
-    * in the checkout, printed a line at a time. Its log goes to `cache-report.log` under
+  /** The report `lines` reads of the conversation `id`, or, with none, of the one `kalandra
+    * chat` holds in the checkout, printed a line at a time. Its log goes to `<name>.log` under
     * [[logs]]. No engine is started, and no conversation created.
     */
-  private def cacheReport(raw: Map[String, String], id: Option[String]): Either[String, Unit] = {
+  private def report(
+      raw: Map[String, String],
+      name: String,
+      id: Option[String],
+      lines: (Deployment, Secrets, ConversationId, Clock^) => Either[KitFailure, Vector[String]]
+  ): Either[String, Unit] = {
     val _ = System.setProperty(
       "org.slf4j.simpleLogger.logFile",
-      logs(raw).resolve("cache-report.log").toString
+      logs(raw).resolve(s"$name.log").toString
     )
     val read = for {
       env <- environment(raw)
@@ -285,7 +294,7 @@ object Main {
       conversation.flatMap {
         case None => Left(s"no chat has been held in ${Directory.value(dir)} yet")
         case Some(c) =>
-          Kit.cacheReport(kalandra, secrets, c, clock).left.map(said).map(_.foreach(println))
+          lines(kalandra, secrets, c, clock).left.map(said).map(_.foreach(println))
       }
     }
   }
