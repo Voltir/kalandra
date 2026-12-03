@@ -181,8 +181,10 @@ object Kalandra {
     .of(
       Sources.Scala,
       "`scripts/scout show` for definitions by name (their bodies with `--body`), " +
-        "`scripts/scout tests` for a test suite or one test, or `scripts/scout file` for a " +
-        "file's imports and layout, after `./mill __.compile` once in a new copy",
+        "`scripts/scout tests` for a suite's test names and `--test` for one test's text, or " +
+        "`scripts/scout file` for a file's definitions with their line ranges, one of which " +
+        "`read` takes by `offset` and `limit`; after `./mill __.compile` once in a new copy, " +
+        "and a module's compile again after an edit to it",
       "`scripts/scout uses` for every use of a definition, or `scripts/scout find` for a " +
         "definition by part of its name"
     )
