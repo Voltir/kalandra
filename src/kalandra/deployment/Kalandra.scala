@@ -8,7 +8,7 @@ import scala.concurrent.duration.DurationInt
 import grit.commands.caller.Callers
 import grit.core.agent.{Subagent, Subagents}
 import grit.core.files.Formats
-import grit.core.host.{Allowlist, Argv, MachineName, Sources}
+import grit.core.host.{Allowlist, Argv, MachineName, RelPath, Shutdown, Sources}
 import grit.core.id.AgentType
 import grit.core.identity.{Account, Identities, Realm, Vouching}
 import grit.core.message.{SpendCap, Tokens}
@@ -261,8 +261,18 @@ object Kalandra {
       Subagent.CallLimit.Deployments
     )
 
+  /** `./mill shutdown` in a copy whose `out/mill-daemon` is there: how grit's working copies'
+    * builds are stopped.
+    */
+  val GritShutdown: Shutdown = Shutdown(
+    Argv.of("./mill", "shutdown").fold(why => throw new IllegalStateException(why), identity),
+    Some(
+      RelPath.of("out/mill-daemon").fold(why => throw new IllegalStateException(s"$why"), identity)
+    )
+  )
+
   /** `repository`'s clone at `at`, its working copies under `.claude/worktrees` there; grit's
-    * read through [[GritSources]].
+    * read through [[GritSources]], its builds stopped by [[GritShutdown]].
     */
   def clone(repository: Repository, at: Directory): RepositoryClone = {
     val path = Path.of(Directory.value(at))
@@ -271,7 +281,8 @@ object Kalandra {
       path,
       path.resolve(".claude").resolve("worktrees"),
       None,
-      Option.when(repository == GritRepository)(GritSources)
+      Option.when(repository == GritRepository)(GritSources),
+      Option.when(repository == GritRepository)(GritShutdown)
     )
   }
 

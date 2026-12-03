@@ -2,7 +2,7 @@ package kalandra.deployment
 
 import grit.commands.caller.Callers
 import grit.core.agent.Subagent
-import grit.core.host.{Allowlist, Argv, MachineName, Sources}
+import grit.core.host.{Allowlist, Argv, MachineName, RelPath, Sources}
 import grit.core.id.{AgentType, EdgeName, Sha256}
 import grit.core.identity.Account
 import grit.core.message.Tokens
@@ -260,6 +260,20 @@ object KalandraTests extends TestSuite {
         ),
         None
       )
+    }
+
+    test(
+      "grit's clone stops its copies' builds by a shutdown grit's allowlist clears; kalandra's by none"
+    ) {
+      val at = Directory.of("/c").fold(sys.error, identity)
+      val shutdown = Kalandra.clone(Kalandra.GritRepository, at).shutdown
+      (
+        shutdown.map(s => (s.command.written, s.ifPresent.map(RelPath.value))),
+        shutdown.exists(s =>
+          Kalandra.allowlist(Kalandra.GritRepository).cleared.exists(_.permits(s.command))
+        ),
+        Kalandra.clone(Kalandra.KalandraRepository, at).shutdown
+      ) ==> (Some(("./mill shutdown", Some("out/mill-daemon"))), true, None)
     }
 
     test("a proposer declares no schedules, no jobs and no edge") {
