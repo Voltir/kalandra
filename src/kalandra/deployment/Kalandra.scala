@@ -271,20 +271,18 @@ object Kalandra {
     )
   )
 
-  /** `repository`'s clone at `at`, its working copies under `.claude/worktrees` there; grit's
-    * read through [[GritSources]], its builds stopped by [[GritShutdown]].
+  /** `repository`'s clone at `at`, its working copies under `copies`; grit's read through
+    * [[GritSources]], its builds stopped by [[GritShutdown]].
     */
-  def clone(repository: Repository, at: Directory): RepositoryClone = {
-    val path = Path.of(Directory.value(at))
+  def clone(repository: Repository, at: Path, copies: Path): RepositoryClone =
     RepositoryClone(
       repository,
-      path,
-      path.resolve(".claude").resolve("worktrees"),
+      at,
+      copies,
       None,
       Option.when(repository == GritRepository)(GritSources),
       Option.when(repository == GritRepository)(GritShutdown)
     )
-  }
 
   // The names below are literals each `of` accepts: a refusal is a mistake in this file.
   private def coderModel(model: String, upstream: String): Assignment = Assignment(
@@ -512,7 +510,12 @@ object Kalandra {
           identities = identities,
           formats = Formats(_ => Vector.empty),
           subagents = subagents,
-          repositories = Vector(grit, clone(KalandraRepository, own)),
+          repositories = Vector(
+            grit, {
+              val at = Path.of(Directory.value(own))
+              clone(KalandraRepository, at, at.resolve(".claude").resolve("worktrees"))
+            }
+          ),
           machine = Mount.Machine,
           holding = Vector(grit.repository -> Laptop),
           runs = Runs

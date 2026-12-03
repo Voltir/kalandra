@@ -130,11 +130,10 @@ object Main {
     */
   def grit(env: Map[String, String]): RepositoryClone = {
     val home = env.getOrElse("HOME", "")
-    RepositoryClone(
+    Kalandra.clone(
       Kalandra.GritRepository,
       Path.of(env.getOrElse("KALANDRA_GRIT_CLONE", s"$home/Projects/grit")),
-      Path.of(env.getOrElse("KALANDRA_GRIT_COPIES", s"$home/.local/share/grit/copies/grit")),
-      None
+      Path.of(env.getOrElse("KALANDRA_GRIT_COPIES", s"$home/.local/share/grit/copies/grit"))
     )
   }
 

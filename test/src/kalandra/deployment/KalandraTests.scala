@@ -1,5 +1,7 @@
 package kalandra.deployment
 
+import java.nio.file.Path
+
 import grit.commands.caller.Callers
 import grit.core.agent.Subagent
 import grit.core.host.{Allowlist, Argv, MachineName, RelPath, Sources}
@@ -42,6 +44,8 @@ object KalandraTests extends TestSuite {
 
   /** grit's clone on the laptop in a test, as kalandra reads it there with no variable set. */
   val Grit: RepositoryClone = Main.grit(Map("HOME" -> "/home/laptop"))
+  val OwnClone: RepositoryClone =
+    Kalandra.clone(Kalandra.KalandraRepository, Path.of("/c"), Path.of("/c/.claude/worktrees"))
 
   private lazy val kalandra =
     Kalandra.deployment(checkout, Own, Grit, Listening, Calling).fold(sys.error, identity)
@@ -248,11 +252,10 @@ object KalandraTests extends TestSuite {
       ) ==> (queries, true, false, false, false)
     }
 
-    test("grit's clone names scout as what reads its Scala; kalandra's names nothing") {
-      val at = Directory.of("/c").fold(sys.error, identity)
+    test("the laptop's grit clone names scout as what reads its Scala; kalandra's names nothing") {
       (
-        Kalandra.clone(Kalandra.GritRepository, at).sources.map(_.line(Sources.Read.Searching)),
-        Kalandra.clone(Kalandra.KalandraRepository, at).sources
+        Grit.sources.map(_.line(Sources.Read.Searching)),
+        OwnClone.sources
       ) ==> (
         Some(
           s"${Sources.Lead}`scripts/scout uses` for every use of a definition, or " +
@@ -263,16 +266,15 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "grit's clone stops its copies' builds by a shutdown grit's allowlist clears; kalandra's by none"
+      "the laptop's grit clone stops its copies' builds by a shutdown grit's allowlist clears; kalandra's by none"
     ) {
-      val at = Directory.of("/c").fold(sys.error, identity)
-      val shutdown = Kalandra.clone(Kalandra.GritRepository, at).shutdown
+      val shutdown = Grit.shutdown
       (
         shutdown.map(s => (s.command.written, s.ifPresent.map(RelPath.value))),
         shutdown.exists(s =>
           Kalandra.allowlist(Kalandra.GritRepository).cleared.exists(_.permits(s.command))
         ),
-        Kalandra.clone(Kalandra.KalandraRepository, at).shutdown
+        OwnClone.shutdown
       ) ==> (Some(("./mill shutdown", Some("out/mill-daemon"))), true, None)
     }
 
