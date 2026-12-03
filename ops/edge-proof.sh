@@ -329,7 +329,9 @@ claims_q="SELECT plugin, subject, holder, role FROM grit.claims ORDER BY plugin,
 sql "$claims_q" >"$work/claims-before.txt"
 say "claim $(wc -l <"$work/claims-before.txt") claims in the copy"
 # The rows whose place differs from the copy's before any deploy, of those that were there then.
-changed_q="SELECT b.tbl || ' ' || b.k FROM e7proof.before b LEFT JOIN e7proof.placed p ON p.tbl = b.tbl AND p.k = b.k WHERE p.v IS DISTINCT FROM b.v ORDER BY 1"
+# A document version gone is no change of place: a new serve that ran before its deploy rolled
+# back may have collected versions past their plugin's retention, and a collected one stays gone.
+changed_q="SELECT b.tbl || ' ' || b.k FROM e7proof.before b LEFT JOIN e7proof.placed p ON p.tbl = b.tbl AND p.k = b.k WHERE p.v IS DISTINCT FROM b.v AND NOT (b.tbl = 'grit.documents' AND p.k IS NULL) ORDER BY 1"
 
 stage "join script"
 # ---- 2. The proved jar's join script, from a serve of it on an empty database; serve refuses to
