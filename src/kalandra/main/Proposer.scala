@@ -7,14 +7,11 @@ import scala.concurrent.duration.DurationInt
 import grit.core.clock.{Clock, Fresh}
 import grit.core.edge.Console
 import grit.core.place.{Directory, Place}
-import grit.core.store.Origin
-import grit.core.visibility.Clearances
 import grit.host.checkout.Redaction
 import grit.kit.environment.Secrets
-import grit.kit.run.{KitFailure, LocalEdge}
+import grit.kit.run.KitFailure
 import grit.kit.work.Work
 
-import org.slf4j.LoggerFactory
 import kalandra.deployment.Kalandra
 
 /** `kalandra work [--dry] <file>`: the text in `<file>` said to the proposer
@@ -64,8 +61,8 @@ object Proposer {
 
   /** `kalandra work` with the arguments `rest`, run in the directory `cwd`, over the environment
     * `raw`. Why not, and then nothing is said: as [[Work.asked]], [[Main.environment]] and, not
-    * dry, [[Main.keyed]] refuse; `cwd` is not under [[evidence]]; dry with a model key set; the
-    * file unread or blank; or as [[Work.run]] refuses.
+    * dry, [[Main.keyed]] refuse; `cwd` is not under [[evidence]]; or as [[Work.run]] stops,
+    * refused or failed.
     */
   def run(raw: Map[String, String], rest: Vector[String], cwd: Path): Either[String, Unit] = {
     // Before anything loads slf4j (DBOS does): the run prints its own lines on stdout.
@@ -80,41 +77,24 @@ object Proposer {
       here <- Directory.of(cwd.toAbsolutePath.normalize.toString).flatMap(within(root, _))
       proposer <- Kalandra.proposing(grit, root)
       secrets <- Secrets.of(env, proposer).left.map(r => Main.said(KitFailure.Unconfigured(r)))
-      _ <- Either.cond(!(asked.dry && secrets.keys.nonEmpty), (), Work.keyed(Program))
-      text <- Work.text(Program, asked.file)
-    } yield (asked, env, here, proposer, secrets, text)
+    } yield (asked, env, here, proposer, secrets)
     // The capabilities are opened inside, not in the for: its closures would capture them.
-    read.flatMap { (asked, env, here, proposer, secrets, text) =>
+    read.flatMap { (asked, env, here, proposer, secrets) =>
       val clock = Clock.system()
       val fresh = Fresh.random()
-      val redaction = Redaction.of(raw)
-      val under = Work.Under(
-        proposer,
-        secrets,
-        Work.Where.At(Origin.Tui(here, "work"), cwd),
-        env,
-        redaction,
-        0.millis,
-        admit
-      )
-      LocalEdge
-        .serving(
-          here,
-          proposer.offer.tools,
-          redaction,
+      Work
+        .run(
+          asked,
+          Kalandra.ProposerTurns,
+          Work.Under(Program, proposer, secrets, env, Redaction.of(raw), 0.millis, admit),
+          Work.Here(here, "work", proposer.offer.tools, None, None),
+          None,
           clock,
           fresh,
-          None,
-          None,
-          Main.unguarded,
-          Clearances.Empty,
-          None,
-          None,
-          LoggerFactory.getLogger("kalandra.work")
-        ) { edge =>
-          Work.run(asked, text, Kalandra.ProposerTurns, under, edge, clock, fresh, println)
-        }
-        .flatten
+          println
+        )
+        .left
+        .map(_.message)
     }
   }
 }
