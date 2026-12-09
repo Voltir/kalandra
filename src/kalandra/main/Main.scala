@@ -9,13 +9,14 @@ import grit.chat.look.Theme
 import grit.chat.run.Chat
 import grit.core.classify.ClearedClassifier
 import grit.core.clock.{Clock, Fresh}
-import grit.core.host.MachineName
+import grit.core.host.{Admissions, MachineName}
 import grit.core.id.ConversationId
 import grit.core.model.ModelId
 import grit.core.place.Directory
 import grit.core.store.Origin
 import grit.core.visibility.Clearances
 import grit.host.checkout.{LocalInstructions, Redaction}
+import grit.host.machine.LocalAdmissions
 import grit.kit.deployment.{Deployment, RepositoryClone}
 import grit.kit.environment.Secrets
 import grit.kit.run.{Kit, KitFailure, LocalEdge, LocalTools}
@@ -219,50 +220,82 @@ object Main {
     read.flatMap { (dir, kalandra, secrets) =>
       val clock = Clock.system()
       val fresh = Fresh.random()
-      // grit.app's redaction: every secret the process holds, OpenRouter's key among them, since
-      // a command the tools run sees the process's own environment.
-      val tools = new LocalTools(
-        kalandra.offer.tools,
-        Redaction.of(raw),
-        clock,
-        fresh,
-        None,
-        unguarded,
-        Clearances.Empty,
-        None,
-        None
-      )
-      try
-        LocalEdge.over(
-          dir,
-          tools,
-          new LocalInstructions(),
-          LoggerFactory.getLogger("kalandra.chat")
-        ) match {
-          case Left(refused) => Left(refused.refusing("the coding tools"))
-          case Right(here) =>
-            Kit.console(kalandra, secrets, Duration.Zero, clock, here) match {
-              case Left(failure) => Left(said(failure))
-              case Right(opener) =>
-                Right(
-                  Chat.run(
-                    opener,
-                    ChatOrigin(dir),
-                    model = ModelId.value(kalandra.policy.turn.first.assignment.ref.model),
-                    session = s"kalandra · ${Directory.value(dir)}",
-                    Theme.Default,
-                    Kalandra.TurnBudget,
-                    CharEstimate,
-                    prefs = None,
-                    log = Some(log),
-                    clock,
-                    fresh
-                  )
-                )
-            }
-        }
-      finally tools.close()
+      // The coding tools' commands wait for this machine's memory and CPU, as grit.app's do.
+      secrets.admissions match {
+        case None =>
+          Left(
+            said(
+              KitFailure.Capacities(
+                s"no directory keeps it: set ${Secrets.AdmissionsVar}, XDG_STATE_HOME or HOME"
+              )
+            )
+          )
+        case Some(at) =>
+          LocalAdmissions.open(at, secrets.database.endpoint.toString) match {
+            case Left(why) => Left(said(KitFailure.Capacities(why)))
+            case Right(admissions) =>
+              try chatting(raw, log, dir, kalandra, secrets, clock, fresh, admissions)
+              finally admissions.close()
+          }
+      }
     }
+  }
+
+  /** [[chat]] once this machine's admissions are open: its coding tools over them. */
+  private def chatting(
+      raw: Map[String, String],
+      log: java.nio.file.Path,
+      dir: Directory,
+      kalandra: Deployment,
+      secrets: Secrets,
+      clock: Clock^,
+      fresh: Fresh^,
+      admissions: Admissions^
+  ): Either[String, Unit] = {
+    // grit.app's redaction: every secret the process holds, OpenRouter's key among them, since
+    // a command the tools run sees the process's own environment.
+    val tools = new LocalTools(
+      kalandra.offer.tools,
+      Redaction.of(raw),
+      clock,
+      fresh,
+      None,
+      unguarded,
+      Clearances.Empty,
+      None,
+      None,
+      admissions
+    )
+    try
+      LocalEdge.over(
+        dir,
+        tools,
+        new LocalInstructions(),
+        LoggerFactory.getLogger("kalandra.chat")
+      ) match {
+        case Left(refused) => Left(refused.refusing("the coding tools"))
+        case Right(here) =>
+          Kit.console(kalandra, secrets, Duration.Zero, clock, here) match {
+            case Left(failure) => Left(said(failure))
+            case Right(opener) =>
+              Right(
+                Chat.run(
+                  opener,
+                  ChatOrigin(dir),
+                  model = ModelId.value(kalandra.policy.turn.first.assignment.ref.model),
+                  session = s"kalandra · ${Directory.value(dir)}",
+                  Theme.Default,
+                  Kalandra.TurnBudget,
+                  CharEstimate,
+                  prefs = None,
+                  log = Some(log),
+                  clock,
+                  fresh
+                )
+              )
+          }
+      }
+    finally tools.close()
   }
 
   /** The report `lines` reads of the conversation `id`, or, with none, of the one `kalandra
