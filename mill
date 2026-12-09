@@ -20,9 +20,19 @@
 # 30, since an idle daemon and its zinc worker hold gigabytes (two reaped the laptop's
 # executor, grit/890). It is read when a daemon starts; a live one keeps the value it started
 # with.
+#
+# MALLOC_ARENA_MAX=2: glibc gives a process up to 8 malloc arenas per core and keeps what each one
+# freed, so a compile worker's resident memory runs far past what the JVM accounts for (in grit's
+# build, about 900 MB; with two, about 240 MB, at the same speed). The daemon inherits it from this
+# environment when it starts, and the compile worker and test JVMs from the daemon and this client.
+#
+# GRIT_ADMITTED_CPUS=N passes --jobs N: an admitted build is held to the cores it was admitted
+# with, and the variable is set by what admits it. Unset or empty, Mill picks its own job count.
+# Any other value than a whole number of at least 1 exits 2, starting nothing.
 boot="$(dirname "$0")/scripts/mill-bootstrap"
 export MILL_MAIN_CLI="${MILL_MAIN_CLI:-$0}"
 export MILL_SERVER_TIMEOUT_MILLIS="${MILL_SERVER_TIMEOUT_MILLIS:-600000}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 for a in "$@"; do
   case "$a" in -i | --interactive | --no-daemon | --no-server | -[!-]*i*) ;; *) continue ;; esac
   pid=$(cat "${MILL_OUTPUT_DIR:-out}/mill-daemon/processId" 2>/dev/null) || break
@@ -33,4 +43,9 @@ for a in "$@"; do
   echo "mill: stopped this checkout's daemon before a no-daemon run" >&2
   break
 done
+case "${GRIT_ADMITTED_CPUS-}" in
+  '') ;;
+  *[!0-9]* | 0*) echo "mill: GRIT_ADMITTED_CPUS must be a whole number of at least 1, not '$GRIT_ADMITTED_CPUS'" >&2; exit 2 ;;
+  *) set -- --jobs "$GRIT_ADMITTED_CPUS" "$@" ;;
+esac
 exec "$boot" --use-file-locks "$@"

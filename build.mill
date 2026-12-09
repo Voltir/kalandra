@@ -71,6 +71,22 @@ object `package` extends ScalaModule {
 
   def forkArgs = Seq("--sun-misc-unsafe-memory-access=allow")
 
+  /* The compile worker's JVM flags. Unset, the worker's heap may grow to a quarter of the
+   * machine's memory and keeps it. Mill starts a Scala module's compile worker with the `-J`
+   * flags of `javacOptions`, stripped of the `-J`, and ignores `jvmOptions` there
+   * (ScalaModule.compileTask). The tests inherit them: the worker is shared by key (javaHome,
+   * flags), so tests with others would start a second worker.
+   *   -Xmx5g: a ceiling, not a squeeze: a clean `__.compile` peaks at about 2 GB, the daemon
+   *     and worker together, and runs as fast as uncapped.
+   *   UseCompactObjectHeaders: 8-byte object headers (JEP 519, product since JDK 25).
+   *   G1PeriodicGCInterval: an idle worker collects and returns heap to the OS (JEP 346);
+   *     otherwise it keeps its peak until the daemon exits. */
+  def javacOptions = Seq(
+    "-J-Xmx5g",
+    "-J-XX:+UseCompactObjectHeaders",
+    "-J-XX:G1PeriodicGCInterval=30000"
+  )
+
   def javaHome = Task {
     sys.env
       .get("GRIT_JDK_HOME")
@@ -88,11 +104,12 @@ object `package` extends ScalaModule {
 
   /* kalandra's tests: utest, as grit's, with the method's files on their classpath. Scala 3.9's
    * -Wunused reports a pattern variable read only inside utest's `assert` macro as unused;
-   * silenced in tests, as grit does. */
+   * silenced in tests, as grit does. The heap cap: uncapped, a test JVM grows its heap far past
+   * what a suite keeps live, and keeps it. */
   object test extends ScalaTests with TestModule.Utest {
     def mvnDeps = Seq(mvn"com.lihaoyi::utest:0.9.5")
     def resources = Task { super.resources() :+ build.methods() }
-    def forkArgs = Seq("--sun-misc-unsafe-memory-access=allow")
+    def forkArgs = Seq("--sun-misc-unsafe-memory-access=allow", "-Xmx512m")
     def scalacOptions = Task {
       super.scalacOptions() ++
         Option.when(build.lint())("-Wconf:msg=unused pattern variable:s")

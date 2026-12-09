@@ -1,0 +1,7 @@
+# The Mill daemon's JVM flags (Mill reads this file when it starts a daemon; comment lines are
+# skipped). The compile worker's are build.mill's javacOptions, the test JVM's test.forkArgs.
+# Unset, the daemon's heap may grow to a quarter of the machine's memory and keeps it; the cap is
+# a ceiling, not a squeeze. A changed file restarts the daemon.
+-Xmx2g
+-XX:+UseCompactObjectHeaders
+-XX:G1PeriodicGCInterval=30000
