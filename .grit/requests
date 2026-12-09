@@ -1,3 +1,6 @@
 # CP2's peak reading on the laptop at 4 jobs, rounded up to the next GiB plus 10 %.
 # A command no line matches runs unadmitted.
+# Mill's own small asks need no room.
+none ./mill version
+none ./mill shutdown
 build 2253Mi 4 ./mill
