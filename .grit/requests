@@ -1,6 +1,11 @@
 # CP2's peak reading on the laptop at 4 jobs, rounded up to the next GiB plus 10 %.
 # A command no line matches runs unadmitted.
-# Mill's own small asks need no room.
+# Mill's own small asks need no room, nor a `show`, which a person or a script is waiting on.
+# Each before `./mill`'s line: the first match wins.
 none ./mill version
+none ./mill --version
+none ./mill --help
 none ./mill shutdown
+none ./mill resolve
+none ./mill --ticker false show
 build 2253Mi 4 ./mill
