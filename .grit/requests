@@ -1,0 +1,3 @@
+# CP2's peak reading on the laptop at 4 jobs, rounded up to the next GiB plus 10 %.
+# A command no line matches runs unadmitted.
+build 2253Mi 4 ./mill
