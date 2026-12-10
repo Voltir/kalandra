@@ -1197,11 +1197,13 @@ holds $? "the fresh join's printed undo, through the installed claude, removes i
 [[ ! -e "$work/repo2/.claude" ]]; holds $? "  and the settings file the join made, and the .claude directory it made"
 [[ ! -s "$work/outside.jsonl" ]]
 holds $? "no call of the installed claude sent anything toward a model or off the machine$([[ ! -s "$work/outside.jsonl" ]] || echo ": $(head -c 300 "$work/outside.jsonl" | tr '\n' ' ')")"
-# serve writes no files: what the deploys' HOME holds is the credentials, Claude Code's file the
-# stand-in writes, and the deploys' state.
+# serve writes no files but the machine's admissions: what the deploys' HOME holds is the
+# credentials, Claude Code's file the stand-in writes, the deploys' state, and the admissions
+# directory serve opens at start (its listener's client and token, and the locks it holds).
 extra="$(cd "$dhome" && find . -type f -not -path ./.config/kalandra/credential -not -path ./.config/grit/credential \
-  -not -path ./.claude.json -not -path './.local/state/kalandra-deploy/*' | head -5)"
-[[ -z "$extra" ]]; holds $? "the deploys' HOME holds nothing but the credentials, ~/.claude.json and the deploys' runs${extra:+: $extra}"
+  -not -path ./.claude.json -not -path './.local/state/kalandra-deploy/*' -not -path './.local/state/grit/admissions/*' |
+  head -5 | tr '\n' ' ')"
+[[ -z "$extra" ]]; holds $? "the deploys' HOME holds nothing but the credentials, ~/.claude.json, the deploys' runs and serve's admissions${extra:+: $extra}"
 [[ "$(ls -1 "$dhome/.local/state/kalandra-deploy/runs" | wc -l)" == 3 ]]; holds $? "  of which the three newest are kept"
 sql "$claims_q" | grep -v '|edge-proof/' >"$work/claims-after.txt"
 cmp -s <(grep -v '|edge-proof/' "$work/claims-before.txt") "$work/claims-after.txt"; holds $? "every claim but the proof's is as it was ($(wc -l <"$work/claims-after.txt"))"
