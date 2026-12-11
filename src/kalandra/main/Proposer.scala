@@ -8,6 +8,7 @@ import grit.core.clock.{Clock, Fresh}
 import grit.core.edge.Console
 import grit.core.place.{Directory, Place}
 import grit.host.checkout.Redaction
+import grit.host.machine.LocalMachine
 import grit.kit.environment.Secrets
 import grit.kit.run.KitFailure
 import grit.kit.work.Work
@@ -76,7 +77,10 @@ object Proposer {
       root <- evidence(env)
       here <- Directory.of(cwd.toAbsolutePath.normalize.toString).flatMap(within(root, _))
       proposer <- Kalandra.proposing(grit, root)
-      secrets <- Secrets.of(env, proposer).left.map(r => Main.said(KitFailure.Unconfigured(r)))
+      secrets <- Secrets
+        .of(env, proposer, LocalMachine.hostName())
+        .left
+        .map(r => Main.said(KitFailure.Unconfigured(r)))
     } yield (asked, env, here, proposer, secrets)
     // The capabilities are opened inside, not in the for: its closures would capture them.
     read.flatMap { (asked, env, here, proposer, secrets) =>

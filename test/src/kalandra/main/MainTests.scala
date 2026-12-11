@@ -181,7 +181,7 @@ object MainTests extends TestSuite {
         )
         .fold(sys.error, identity)
       Secrets
-        .of(env, kalandra)
+        .of(env, kalandra, Right("some-box"))
         .left
         .map(r => Main.said(KitFailure.Unconfigured(r)))
         .left
