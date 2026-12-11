@@ -9,24 +9,24 @@ import grit.chat.look.Theme
 import grit.chat.run.Chat
 import grit.core.classify.ClearedClassifier
 import grit.core.clock.{Clock, Fresh}
-import grit.core.host.{Admissions, MachineName}
+import grit.core.host.Admissions
 import grit.core.id.ConversationId
 import grit.core.model.ModelId
 import grit.core.place.Directory
 import grit.core.store.Origin
 import grit.core.visibility.Clearances
 import grit.host.checkout.{LocalInstructions, Redaction}
-import grit.host.machine.LocalAdmissions
+import grit.host.machine.{LocalAdmissions, LocalMachine}
 import grit.kit.deployment.{Deployment, RepositoryClone}
 import grit.kit.environment.Secrets
 import grit.kit.run.{Kit, KitFailure, LocalEdge, LocalTools}
 
 import org.slf4j.LoggerFactory
-import kalandra.deployment.Kalandra
+import kalandra.deployment.{Kalandra, KalandraMachines}
 import kalandra.edge.Mount
 
 /** `kalandra serve`: serves the kalandra deployment until the process is
-  * stopped; `kalandra machine <name>`, the workflows of the machine `name` beside it; `kalandra
+  * stopped; `kalandra machine`, the workflows of this machine beside it; `kalandra
   * chat`, the chat on this terminal in its room; `kalandra cache-report
   * [conversation-id]`, what a conversation's model calls read from and wrote to the cache
   * (the chat's, with no id); `kalandra run-report [conversation-id]`, how its turns spent
@@ -36,7 +36,9 @@ import kalandra.edge.Mount
   * `grit_kalandra_`, and refuses any other, [[Main.environment]]) and `KALANDRA_CHECKOUT`, the grit checkout its
   * room is (default `$HOME/Projects/grit`); [[grit]]'s clone; and `KALANDRA_LISTEN`, where serve's
   * edge listens and where the commands that go through a running serve reach it
-  * ([[Mount.listening]]). `serve`, `machine` and `chat` run turns: each needs
+  * ([[Mount.listening]]); and `KALANDRA_ENGINE_MACHINE` and `KALANDRA_GRIT_MACHINE`, the machines
+  * it runs on, which every machine's environment names alike ([[KalandraMachines.read]]).
+  * `serve`, `machine` and `chat` run turns: each needs
   * `ANTHROPIC_API_KEY` and `JEV_API_KEY`, and is refused without either; its coders call
   * OpenRouter with `OPENROUTER_API_KEY`.
   */
@@ -124,10 +126,10 @@ object Main {
       )
     )
 
-  /** grit's clone on [[Kalandra.Laptop]], the machine that holds it, as `env` there names it:
-    * `KALANDRA_GRIT_CLONE` (else `Projects/grit` in `HOME`), its working copies under
-    * `KALANDRA_GRIT_COPIES` (else `.local/share/grit/copies/grit` in `HOME`). Read on every
-    * machine, it is opened only on the laptop.
+  /** grit's clone on the machine that holds it ([[KalandraMachines.GritMachineVar]]), as `env`
+    * there names it: `KALANDRA_GRIT_CLONE` (else `Projects/grit` in `HOME`), its working copies
+    * under `KALANDRA_GRIT_COPIES` (else `.local/share/grit/copies/grit` in `HOME`). Read on every
+    * machine, it is opened only on that one.
     */
   def grit(env: Map[String, String]): RepositoryClone = {
     val home = env.getOrElse("HOME", "")
@@ -141,7 +143,7 @@ object Main {
   def main(args: Array[String]): Unit = {
     val ran: Either[String, Unit] = args.toList match {
       case List("serve") => serve(sys.env)
-      case List("machine", name) => machine(sys.env, name)
+      case List("machine") => machine(sys.env)
       case List("chat") =>
         // DBOS's threads are non-daemon: the process ends here, once the chat has closed.
         chat(sys.env).map(_ => sys.exit(0))
@@ -158,7 +160,7 @@ object Main {
         Export.run(sys.env, project, java.nio.file.Path.of(into)).map(n => println(s"$n files"))
       case _ =>
         Left(
-          "usage: kalandra serve | kalandra machine <name> | kalandra chat | " +
+          "usage: kalandra serve | kalandra machine | kalandra chat | " +
             "kalandra cache-report [conversation-id] | kalandra run-report [conversation-id] | " +
             "kalandra work [--dry] <file> | kalandra amendments <directory> | " +
             "kalandra export <project> <directory>"
@@ -178,17 +180,16 @@ object Main {
       _ <- Kit.serve(kalandra, env).left.map(said)
     } yield ()
 
-  /** The workflows of the machine `name` beside the serve that is the engine, until the process
-    * is stopped ([[Kit.serveMachine]]): refused when `name` is no machine's name, when kalandra
+  /** The workflows of this machine (`GRIT_MACHINE`, else its host's name) beside the serve that
+    * is the engine, until the process is stopped ([[Kit.serveMachine]]): refused when kalandra
     * hosts nothing there or it is serve's own, or as the kit refuses.
     */
-  private def machine(raw: Map[String, String], name: String): Either[String, Unit] =
+  private def machine(raw: Map[String, String]): Either[String, Unit] =
     for {
       env <- environment(raw).flatMap(keyed)
-      on <- MachineName.of(name)
       (_, kalandra) <- deployed(env)
-      _ = System.err.println(s"[kalandra] grit $GritBuilt, machine $name")
-      _ <- Kit.serveMachine(kalandra, on, env).left.map(said)
+      _ = System.err.println(s"[kalandra] grit $GritBuilt")
+      _ <- Kit.serveMachine(kalandra, env).left.map(said)
     } yield ()
 
   /** The checkout `env` names, and kalandra over it, as every command that runs its turns or
@@ -198,9 +199,10 @@ object Main {
     for {
       dir <- checkout(env)
       at <- Mount.listening(env)
-      callers <- Mount.callers(Kalandra.Owner, env)
+      machines <- KalandraMachines.read(env)
+      callers <- Mount.callers(Kalandra.Owner, machines.engine, env)
       own <- own(env)
-      kalandra <- Kalandra.deployment(dir, own, grit(env), at, callers)
+      kalandra <- Kalandra.deployment(dir, own, grit(env), machines, at, callers)
     } yield (dir, kalandra)
 
   /** The chat on this terminal, in the checkout's room, until the person quits: on the engine
@@ -214,7 +216,10 @@ object Main {
     val read = for {
       env <- environment(raw).flatMap(keyed)
       (dir, kalandra) <- deployed(env)
-      secrets <- Secrets.of(env, kalandra).left.map(r => said(KitFailure.Unconfigured(r)))
+      secrets <- Secrets
+        .of(env, kalandra, LocalMachine.hostName())
+        .left
+        .map(r => said(KitFailure.Unconfigured(r)))
     } yield (dir, kalandra, secrets)
     // The capabilities are opened in matches, not a for: a for's closures would capture them.
     read.flatMap { (dir, kalandra, secrets) =>
@@ -315,7 +320,10 @@ object Main {
     val read = for {
       env <- environment(raw)
       (dir, kalandra) <- deployed(env)
-      secrets <- Secrets.of(env, kalandra).left.map(r => said(KitFailure.Unconfigured(r)))
+      secrets <- Secrets
+        .of(env, kalandra, LocalMachine.hostName())
+        .left
+        .map(r => said(KitFailure.Unconfigured(r)))
     } yield (dir, kalandra, secrets)
     read.flatMap { (dir, kalandra, secrets) =>
       val clock = Clock.system()

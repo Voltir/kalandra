@@ -88,6 +88,7 @@ made_db=1
 (cd "$work/run" && exec env -i PATH=/usr/bin:/bin HOME="$work/home" GRIT_JDK_HOME="${GRIT_JDK_HOME:-$HOME/.jdks/jdk-26.0.2}" KALANDRA_CHECKOUT="$HOME/Projects/grit" \
   GRIT_DATABASE_URL="jdbc:postgresql://localhost:5432/$db" KALANDRA_LISTEN="$listen" \
   ANTHROPIC_API_KEY=harness-check-no-key JEV_API_KEY=harness-check-no-key \
+  KALANDRA_ENGINE_MACHINE=local KALANDRA_GRIT_MACHINE=laptop \
   KALANDRA_OWNER_DIGEST="$(d "$work/cred/owner")" KALANDRA_SESSIONS_DIGEST="$(d "$ses")" \
   "$wt/bin/kalandra" serve) >"$work/serve.log" 2>&1 &
 started+=("$!")

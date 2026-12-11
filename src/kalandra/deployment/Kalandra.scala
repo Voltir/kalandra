@@ -8,7 +8,7 @@ import scala.concurrent.duration.DurationInt
 import grit.commands.caller.Callers
 import grit.core.agent.{Subagent, Subagents}
 import grit.core.files.Formats
-import grit.core.host.{Allowlist, Argv, MachineName, RelPath, Shutdown, Sources}
+import grit.core.host.{Allowlist, Argv, RelPath, Shutdown, Sources}
 import grit.core.id.AgentType
 import grit.core.identity.{Account, Identities, Realm, Vouching}
 import grit.core.message.{SpendCap, Tokens}
@@ -123,16 +123,6 @@ object Kalandra {
     * at most at member's integrity.
     */
   val Repositories: Vector[Repository] = Vector(GritRepository, KalandraRepository)
-
-  /** `laptop`: the machine that holds [[GritRepository]]'s clone and runs its coders' workflows,
-    * two at a time ([[Runs]]), each in its own working copy.
-    */
-  val Laptop: MachineName =
-    // A literal MachineName.of accepts.
-    MachineName.of("laptop").fold(why => throw new IllegalStateException(why), identity)
-
-  /** How many runs each machine other than serve's takes at once: [[Laptop]], two. */
-  val Runs: Map[MachineName, Int] = Map(Laptop -> 2)
 
   /** `kalandra-coder`'s model: GLM 5.3 flash at Z.ai's fp8 upstream through OpenRouter, the
     * bench's pick by cents per passing trial, 8,192 tokens a reply, at medium effort.
@@ -468,17 +458,18 @@ object Kalandra {
         .map(_.message)
     } yield made
 
-  /** kalandra over the checkout `checkout`, served on [[Mount.Machine]], its one edge grit's
+  /** kalandra over the checkout `checkout`, served on `machines.engine`, its one edge grit's
     * commands edge listening at `at` ([[Mount.edge]]) in the checkout's room, each request from
     * `callers`' caller; a turn there may start one of [[AgentTypes]], a coder in
-    * [[GritRepository]] working in `grit`, its clone on [[Laptop]], or in [[KalandraRepository]]
-    * working in `own`, kalandra's checkout on serve's machine. Why not: as [[Mount.edge]] refuses
-    * `at` or a caller, or as the deployment's parts refuse.
+    * [[GritRepository]] working in `grit`, its clone on `machines.grit`, or in
+    * [[KalandraRepository]] working in `own`, kalandra's checkout on serve's machine. Why not: as
+    * [[Mount.edge]] refuses `at` or a caller, or as the deployment's parts refuse.
     */
   def deployment(
       checkout: Directory,
       own: Directory,
       grit: RepositoryClone,
+      machines: KalandraMachines,
       at: Listen,
       callers: Callers
   ): Either[String, Deployment] =
@@ -516,9 +507,9 @@ object Kalandra {
               clone(KalandraRepository, at, at.resolve(".claude").resolve("worktrees"))
             }
           ),
-          machine = Mount.Machine,
-          holding = Vector(grit.repository -> Laptop),
-          runs = Runs
+          machine = machines.engine,
+          holding = Vector(grit.repository -> machines.grit),
+          runs = machines.runs
         )
         .left
         .map(_.message)

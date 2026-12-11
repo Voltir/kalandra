@@ -19,14 +19,12 @@ object Mount {
   /** `commands`: the edge's name, as serve's log and a refusal say it. */
   val Name: EdgeName = EdgeName("commands")
 
-  /** `local`: the machine serve runs on, which the command line's and the sessions' credentials
-    * are on. It is part of every claim holder (`local/<dir>-<8 hex>`) and worktree place the edge
-    * gives them, so changing it orphans every live claim: it changes only in a commit that re-makes
-    * them.
+  /** `KALANDRA_ENGINE_MACHINE`: the variable naming the machine serve runs on, which the command
+    * line's and the sessions' credentials are on. That machine is part of every claim holder
+    * (`<machine>/<dir>-<8 hex>`) and worktree place the edge gives them, so changing it orphans
+    * every live claim, unless a data update rewrites the holders.
     */
-  val Machine: MachineName =
-    // A literal MachineName.of accepts.
-    MachineName.of("local").fold(why => throw new IllegalStateException(why), identity)
+  val EngineMachineVar: String = "KALANDRA_ENGINE_MACHINE"
 
   /** Authority: how far the owner's own command line is believed. */
   val CommandLine: Integrity = Integrity.Authority
@@ -80,15 +78,19 @@ object Mount {
   def listening(env: Map[String, String]): Either[String, Listen] =
     Listen.parse(env.getOrElse(ListenVar, DefaultListen).trim).left.map(why => s"$ListenVar: $why")
 
-  /** The callers `env` names, each `owner`: on [[Machine]], believed at [[CommandLine]] for
-    * [[OwnerDigestVar]]'s credential and at [[Sessions]] for [[SessionsDigestVar]]'s; and on each
-    * machine [[MachinesVar]] names, at [[Sessions]] for that machine's credential. Or why not, by
-    * a variable's name and an entry's machine, never a digest's value: a digest variable unset, or
-    * not 64 lowercase hex; an entry of [[MachinesVar]] not `<machine>:<digest>`, its machine a
-    * name [[MachineName.of]] refuses, [[Machine]] itself, or named twice; or two credentials of
-    * one digest.
+  /** The callers `env` names, each `owner`: on `engine`, serve's machine, believed at
+    * [[CommandLine]] for [[OwnerDigestVar]]'s credential and at [[Sessions]] for
+    * [[SessionsDigestVar]]'s; and on each machine [[MachinesVar]] names, at [[Sessions]] for that
+    * machine's credential. Or why not, by a variable's name and an entry's machine, never a
+    * digest's value: a digest variable unset, or not 64 lowercase hex; an entry of
+    * [[MachinesVar]] not `<machine>:<digest>`, its machine a name [[MachineName.of]] refuses,
+    * `engine` itself, or named twice; or two credentials of one digest.
     */
-  def callers(owner: Account, env: Map[String, String]): Either[String, Callers] = {
+  def callers(
+      owner: Account,
+      engine: MachineName,
+      env: Map[String, String]
+  ): Either[String, Callers] = {
     def digest(name: String, whose: String): Either[String, Sha256] =
       env.get(name) match {
         case None =>
@@ -104,20 +106,21 @@ object Mount {
         (),
         s"$OwnerDigestVar and $SessionsDigestVar name one credential: give each its own"
       )
-      others <- machines(env.getOrElse(MachinesVar, ""), Set(own, sessions))
+      others <- machines(env.getOrElse(MachinesVar, ""), engine, Set(own, sessions))
       made <- Callers.of(
-        Callers.Token(own, Caller(owner, CommandLine, Machine)),
-        (Callers.Token(sessions, Caller(owner, Sessions, Machine)) +:
+        Callers.Token(own, Caller(owner, CommandLine, engine)),
+        (Callers.Token(sessions, Caller(owner, Sessions, engine)) +:
           others.map((machine, d) => Callers.Token(d, Caller(owner, Sessions, machine))))*
       )
     } yield made
   }
 
-  /** [[MachinesVar]]'s entries in `text`, in order, none of their digests in `taken` nor shared;
-    * or why not, as [[callers]] says.
+  /** [[MachinesVar]]'s entries in `text`, in order, none of them `engine`, none of their digests
+    * in `taken` nor shared; or why not, as [[callers]] says.
     */
   private def machines(
       text: String,
+      engine: MachineName,
       taken: Set[Sha256]
   ): Either[String, Vector[(MachineName, Sha256)]] =
     if (text.isBlank) Right(Vector.empty)
@@ -137,7 +140,7 @@ object Mount {
                     .left
                     .map(why => s"$MachinesVar: entry ${at + 1}: $why")
                   _ <- Either.cond(
-                    machine != Machine,
+                    machine != engine,
                     (),
                     s"$MachinesVar names $name, this machine, whose sessions $SessionsDigestVar names"
                   )

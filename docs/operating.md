@@ -30,20 +30,26 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   in a worktree of that repository's clone and committing on its own `grit/*` branch, never
   pushing; or a specialist on Claude Haiku, offered no tool. Both repositories are labelled
   internal, and their files believed at most at member.
-- **Its machines.** serve runs on the machine `local` and hosts `kalandra`. `grit` is held by the
-  machine `laptop`, which runs its coders' workflows two at a time: `bin/kalandra machine laptop`
-  there, beside serve, on the same database over a forward bound to the laptop's loopback. Its
-  clone is `KALANDRA_GRIT_CLONE` (default `$HOME/Projects/grit`), its worktrees under
-  `KALANDRA_GRIT_COPIES` (default `$HOME/.local/share/grit/copies/grit`). Like every command
-  on every machine, it reads its keys and database login from the checkout's `.env`, mode 600
-  (`GRIT_DATABASE_URL` there, as the database is not the laptop's), and opens only on the grit
+- **Its machines.** Two, named in `.env` on every machine alike, since every command that
+  enqueues work must agree on them: `KALANDRA_ENGINE_MACHINE`, where serve runs and hosts
+  `kalandra`, and `KALANDRA_GRIT_MACHINE`, another, which holds `grit` and runs its coders'
+  workflows two at a time. Each is a machine's name as grit reads one, by default its host's
+  first DNS label, lower-cased (`GRIT_MACHINE` overrides a host's). Every command refuses to
+  start, naming the variable, when either is unset or no machine's name, or when both name one
+  machine. Changing the engine's orphans every live claim, whose holders begin with it, unless a
+  data update rewrites them. `bin/kalandra machine` runs the grit machine's workflows there,
+  beside serve, on the same database over a forward bound to that machine's loopback. Its clone
+  is `KALANDRA_GRIT_CLONE` (default `$HOME/Projects/grit`), its worktrees under
+  `KALANDRA_GRIT_COPIES` (default `$HOME/.local/share/grit/copies/grit`). Like every command on
+  every machine, it reads its keys and database login from the checkout's `.env`, mode 600
+  (`GRIT_DATABASE_URL` there, as the database is not that machine's), and opens only on the grit
   build serve last started with: build it at the commit serve was built from, from a clean tree.
 - **Its database** is `grit_kalandra` (`GRIT_DATABASE_URL`); it opens that, or a database
   whose name starts `grit_kalandra_` (a proof's copy, a restore), and refuses any other. Unlike grit's test databases it is durable: never reset or drop it.
 - **Its edge, `commands`**: grit's commands edge (ADR 0062), mounted by `kalandra.edge.Mount`
   on `KALANDRA_LISTEN` (`host:port` on loopback, default `127.0.0.1:7317`). Every request bears a
   credential, and is refused (401) without one serve knows. There are two, both the account's on
-  the machine `local`: the command line's, believed at authority, and the sessions' the account
+  serve's machine: the command line's, believed at authority, and the sessions' the account
   starts, believed at member, so a delegated agent writes as its person's account at lower
   integrity. serve knows each by its SHA-256 digest, `KALANDRA_OWNER_DIGEST` and
   `KALANDRA_SESSIONS_DIGEST` in `.env`, and refuses to start without both; a digest is no secret,
@@ -53,13 +59,13 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   sessions on that machine, at member, never at the command line's authority. Its text lives on
   that machine alone, and whoever runs serve adds the line; deploy neither makes nor changes it.
   serve refuses to start, naming the variable and the entry's machine, on an entry not
-  `<machine>:<digest>`, a machine named `local` or twice, a name grit refuses as a machine's, or a
+  `<machine>:<digest>`, serve's own machine or one named twice, a name grit refuses as a machine's, or a
   digest another credential holds.
   `POST /command/<name>` runs a projects command with its body, a JSON
   object, as its arguments; `POST /mcp` serves the same commands as MCP tools; `POST /wait`
   (`bin/kalandra wait`) waits for a commit (`{"commit":{"holder":…}}` or `{"commit":{"worktree":…}}`)
   or for an artifact to reach a state; `GET /holder` answers the claim holder a session or its
-  agent works as (`local/<dir>-<8 hex>`); `GET /brief` a holder's brief, or with `part=digest`
+  agent works as (`<machine>/<dir>-<8 hex>`); `GET /brief` a holder's brief, or with `part=digest`
   what its last session did; `POST /events` records a session's events in grit's session record;
   `GET /join/claude-code` serves Claude Code's join script. What each answers, and refuses, is
   in the docs of `grit.commands`' `CommandsEdge`. kalandra's own commands (`kalandra.edge.OwnCommands`),

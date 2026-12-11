@@ -345,7 +345,8 @@ wrong="$work/cred/wrong"
 pg psql -U grit -d postgres -q -c "CREATE DATABASE $joindb" >/dev/null
 serve_env=(env -i PATH=/usr/bin:/bin HOME="$work/home" GRIT_JDK_HOME="$GRIT_JDK_HOME" KALANDRA_CHECKOUT="$grit_checkout"
   GRIT_DATABASE_URL="jdbc:postgresql://localhost:5432/$joindb" KALANDRA_LISTEN="$listen"
-  ANTHROPIC_API_KEY=edge-proof-no-key JEV_API_KEY=edge-proof-no-key)
+  ANTHROPIC_API_KEY=edge-proof-no-key JEV_API_KEY=edge-proof-no-key
+  KALANDRA_ENGINE_MACHINE=local KALANDRA_GRIT_MACHINE=laptop)
 for missing in KALANDRA_OWNER_DIGEST KALANDRA_SESSIONS_DIGEST; do
   digests=(KALANDRA_OWNER_DIGEST="$(d "$work/cred/a")" KALANDRA_SESSIONS_DIGEST="$(d "$work/cred/b")")
   digests=("${digests[@]/#$missing=*/}")
@@ -430,7 +431,7 @@ own="$dhome/.config/kalandra/credential"; ses="$dhome/.config/grit/credential"
 ( umask 077
   mkdir -p "$(dirname "$own")" "$(dirname "$ses")"
   for c in "$own" "$ses"; do head -c 32 /dev/urandom | base64 | tr -d '=\n' | tr '+/' '-_' >"$c"; done
-  printf 'ANTHROPIC_API_KEY=edge-proof-no-key\nJEV_API_KEY=edge-proof-no-key\nKALANDRA_OWNER_DIGEST=%s\nKALANDRA_SESSIONS_DIGEST=%s\nKALANDRA_MACHINES=laptop:%s\n' \
+  printf 'ANTHROPIC_API_KEY=edge-proof-no-key\nJEV_API_KEY=edge-proof-no-key\nKALANDRA_ENGINE_MACHINE=local\nKALANDRA_GRIT_MACHINE=laptop\nKALANDRA_OWNER_DIGEST=%s\nKALANDRA_SESSIONS_DIGEST=%s\nKALANDRA_MACHINES=laptop:%s\n' \
     "$(d "$own")" "$(d "$ses")" "$(d "$work/cred/laptop")" >"$clone/.env" )
 machines_line="KALANDRA_MACHINES=laptop:$(d "$work/cred/laptop")"
 cat >"$work/shim/claude" <<'SH'

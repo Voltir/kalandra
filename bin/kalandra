@@ -2,8 +2,8 @@
 # kalandra's command line.
 #
 #   bin/kalandra serve                      serve the deployment (blocks; stop it with SIGTERM)
-#   bin/kalandra machine <name>             the workflows of the machine <name> beside serve, on
-#                                           its database (blocks)
+#   bin/kalandra machine                    the workflows of this machine (GRIT_MACHINE, else its
+#                                           host's name) beside serve, on its database (blocks)
 #   bin/kalandra chat                       the chat on this terminal, in the grit checkout's room
 #   bin/kalandra cache-report [id]          a conversation's cache use per model call (the chat's)
 #   bin/kalandra run-report [id]            how a conversation's turns spent their rounds (the chat's)
@@ -369,7 +369,7 @@ case "$1" in
     exec "$java" --sun-misc-unsafe-memory-access=allow -jar "$jar" "$@"
     ;;
   machine)
-    [[ $# -eq 2 ]] || usage
+    [[ $# -eq 1 ]] || usage
     load_keys
     [[ -f "$jar" ]] || build
     exec "$java" --sun-misc-unsafe-memory-access=allow -jar "$jar" "$@"
