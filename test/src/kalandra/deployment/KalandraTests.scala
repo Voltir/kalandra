@@ -25,10 +25,25 @@ object KalandraTests extends TestSuite {
   /** Where a deployment built in a test listens: serve's default address. */
   val Listening: Listen = Listen.parse("127.0.0.1:7317").fold(sys.error, identity)
 
-  /** Who a deployment built in a test takes requests from: the owner, by two throwaway digests. */
+  /** The machines a deployment built in a test runs on: serve on `engine-box`, grit's coders on
+    * `coder-box`.
+    */
+  val Machines: KalandraMachines = KalandraMachines
+    .read(
+      Map(
+        Mount.EngineMachineVar -> "engine-box",
+        KalandraMachines.GritMachineVar -> "coder-box"
+      )
+    )
+    .fold(sys.error, identity)
+
+  /** Who a deployment built in a test takes requests from: the owner on [[Machines]]' engine, by
+    * two throwaway digests.
+    */
   val Calling: Callers = Mount
     .callers(
       Kalandra.Owner,
+      Machines.engine,
       Map(
         Mount.OwnerDigestVar -> Sha256.text("o" * 43).hex,
         Mount.SessionsDigestVar -> Sha256.text("s" * 43).hex
@@ -48,7 +63,7 @@ object KalandraTests extends TestSuite {
     Kalandra.clone(Kalandra.KalandraRepository, Path.of("/c"), Path.of("/c/.claude/worktrees"))
 
   private lazy val kalandra =
-    Kalandra.deployment(checkout, Own, Grit, Listening, Calling).fold(sys.error, identity)
+    Kalandra.deployment(checkout, Own, Grit, Machines, Listening, Calling).fold(sys.error, identity)
 
   private def direct(model: String): ModelRef =
     ModelRef(ModelId.of(model).getOrElse(sys.error(model)), Some(Upstream.AnthropicApi))
@@ -113,13 +128,13 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "the laptop hosts grit from its clone in Projects/grit, its copies under .local/share/grit/copies/grit, and serve hosts kalandra's own, its worktrees under .claude/worktrees"
+      "grit's machine hosts grit from its clone in Projects/grit, its copies under .local/share/grit/copies/grit, and serve hosts kalandra's own, its worktrees under .claude/worktrees"
     ) {
       def on(m: MachineName) =
         kalandra
           .hostedOn(m)
           .map(h => (h.cloned.repository.name, h.cloned.at.toString, h.cloned.copies.toString))
-      (on(Kalandra.Laptop), on(Mount.Machine)) ==> (
+      (on(Machines.grit), on(Machines.engine)) ==> (
         Vector(
           ("grit", "/home/laptop/Projects/grit", "/home/laptop/.local/share/grit/copies/grit")
         ),
@@ -139,14 +154,14 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "a conversation in grit's repository runs on the laptop, two runs at a time, and every other on serve's machine"
+      "a conversation in grit's repository runs on grit's machine, two runs at a time, and every other on serve's machine"
     ) {
       (
         kalandra.machines.of(Kalandra.GritRepository.place),
         kalandra.machines.of(Kalandra.KalandraRepository.place),
         kalandra.machines.of(Kalandra.room(checkout)),
         kalandra.machines.runs
-      ) ==> (Kalandra.Laptop, Mount.Machine, Mount.Machine, Map(Kalandra.Laptop -> 2))
+      ) ==> (Machines.grit, Machines.engine, Machines.engine, Map(Machines.grit -> 2))
     }
 
     test(

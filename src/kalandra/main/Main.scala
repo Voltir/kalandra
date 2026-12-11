@@ -22,7 +22,7 @@ import grit.kit.environment.Secrets
 import grit.kit.run.{Kit, KitFailure, LocalEdge, LocalTools}
 
 import org.slf4j.LoggerFactory
-import kalandra.deployment.Kalandra
+import kalandra.deployment.{Kalandra, KalandraMachines}
 import kalandra.edge.Mount
 
 /** `kalandra serve`: serves the kalandra deployment until the process is
@@ -36,7 +36,9 @@ import kalandra.edge.Mount
   * `grit_kalandra_`, and refuses any other, [[Main.environment]]) and `KALANDRA_CHECKOUT`, the grit checkout its
   * room is (default `$HOME/Projects/grit`); [[grit]]'s clone; and `KALANDRA_LISTEN`, where serve's
   * edge listens and where the commands that go through a running serve reach it
-  * ([[Mount.listening]]). `serve`, `machine` and `chat` run turns: each needs
+  * ([[Mount.listening]]); and `KALANDRA_ENGINE_MACHINE` and `KALANDRA_GRIT_MACHINE`, the machines
+  * it runs on, which every machine's environment names alike ([[KalandraMachines.read]]).
+  * `serve`, `machine` and `chat` run turns: each needs
   * `ANTHROPIC_API_KEY` and `JEV_API_KEY`, and is refused without either; its coders call
   * OpenRouter with `OPENROUTER_API_KEY`.
   */
@@ -124,10 +126,10 @@ object Main {
       )
     )
 
-  /** grit's clone on [[Kalandra.Laptop]], the machine that holds it, as `env` there names it:
-    * `KALANDRA_GRIT_CLONE` (else `Projects/grit` in `HOME`), its working copies under
-    * `KALANDRA_GRIT_COPIES` (else `.local/share/grit/copies/grit` in `HOME`). Read on every
-    * machine, it is opened only on the laptop.
+  /** grit's clone on the machine that holds it ([[KalandraMachines.GritMachineVar]]), as `env`
+    * there names it: `KALANDRA_GRIT_CLONE` (else `Projects/grit` in `HOME`), its working copies
+    * under `KALANDRA_GRIT_COPIES` (else `.local/share/grit/copies/grit` in `HOME`). Read on every
+    * machine, it is opened only on that one.
     */
   def grit(env: Map[String, String]): RepositoryClone = {
     val home = env.getOrElse("HOME", "")
@@ -197,9 +199,10 @@ object Main {
     for {
       dir <- checkout(env)
       at <- Mount.listening(env)
-      callers <- Mount.callers(Kalandra.Owner, env)
+      machines <- KalandraMachines.read(env)
+      callers <- Mount.callers(Kalandra.Owner, machines.engine, env)
       own <- own(env)
-      kalandra <- Kalandra.deployment(dir, own, grit(env), at, callers)
+      kalandra <- Kalandra.deployment(dir, own, grit(env), machines, at, callers)
     } yield (dir, kalandra)
 
   /** The chat on this terminal, in the checkout's room, until the person quits: on the engine

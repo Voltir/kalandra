@@ -26,6 +26,7 @@ object DelegatingTests extends TestSuite {
       checkout,
       KalandraTests.Own,
       KalandraTests.Grit,
+      KalandraTests.Machines,
       KalandraTests.Listening,
       KalandraTests.Calling
     )

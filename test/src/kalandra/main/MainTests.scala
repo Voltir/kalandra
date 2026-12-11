@@ -171,6 +171,7 @@ object MainTests extends TestSuite {
           dir,
           KalandraTests.Own,
           KalandraTests.Grit,
+          KalandraTests.Machines,
           KalandraTests.Listening,
           KalandraTests.Calling
         )
