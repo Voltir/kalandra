@@ -24,8 +24,6 @@ object DelegatingTests extends TestSuite {
   private lazy val kalandra = Kalandra
     .deployment(
       checkout,
-      KalandraTests.Own,
-      KalandraTests.Grit,
       KalandraTests.Machines,
       KalandraTests.Listening,
       KalandraTests.Calling
@@ -51,7 +49,7 @@ object DelegatingTests extends TestSuite {
           brief,
           Kalandra.Kept,
           Kalandra.Kept,
-          kalandra.hosted.map(_.cloned.repository).toSet,
+          kalandra.hosted.map(_.work.repository).toSet,
           Cost.Zero
         )
         .map(_ => ())

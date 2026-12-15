@@ -1,7 +1,5 @@
 package kalandra.deployment
 
-import java.nio.file.Path
-
 import grit.commands.caller.Callers
 import grit.core.agent.Subagent
 import grit.core.host.{Allowlist, Argv, MachineName, RelPath, Sources}
@@ -14,10 +12,9 @@ import grit.core.spend.DailyCap
 import grit.core.tool.ToolName
 import grit.core.visibility.{Integrity, Label, Labelled, Party, Room}
 import grit.edge.http.Listen
-import grit.kit.deployment.{Assembly, DeploymentVersion, Offered, Placer, RepositoryClone}
+import grit.kit.deployment.{Assembly, DeploymentVersion, Offered, Placer, RepositoryWork}
 
 import kalandra.edge.{Mount, OwnCommands}
-import kalandra.main.Main
 import utest.*
 
 object KalandraTests extends TestSuite {
@@ -54,16 +51,11 @@ object KalandraTests extends TestSuite {
   private val checkout: Directory =
     Directory.of("/home/someone/grit").fold(sys.error, identity)
 
-  /** kalandra's own checkout in a test. */
-  val Own: Directory = Directory.of("/home/someone/kalandra").fold(sys.error, identity)
-
-  /** grit's clone on the laptop in a test, as kalandra reads it there with no variable set. */
-  val Grit: RepositoryClone = Main.grit(Map("HOME" -> "/home/laptop"))
-  val OwnClone: RepositoryClone =
-    Kalandra.clone(Kalandra.KalandraRepository, Path.of("/c"), Path.of("/c/.claude/worktrees"))
+  private val Grit: RepositoryWork = Kalandra.work(Kalandra.GritRepository)
+  private val Own: RepositoryWork = Kalandra.work(Kalandra.KalandraRepository)
 
   private lazy val kalandra =
-    Kalandra.deployment(checkout, Own, Grit, Machines, Listening, Calling).fold(sys.error, identity)
+    Kalandra.deployment(checkout, Machines, Listening, Calling).fold(sys.error, identity)
 
   private def direct(model: String): ModelRef =
     ModelRef(ModelId.of(model).getOrElse(sys.error(model)), Some(Upstream.AnthropicApi))
@@ -127,30 +119,9 @@ object KalandraTests extends TestSuite {
       kalandra.edges.map(e => (EdgeName.value(e.name), e.needs)) ==> Vector(("commands", Vector()))
     }
 
-    test(
-      "grit's machine hosts grit from its clone in Projects/grit, its copies under .local/share/grit/copies/grit, and serve hosts kalandra's own, its worktrees under .claude/worktrees"
-    ) {
-      def on(m: MachineName) =
-        kalandra
-          .hostedOn(m)
-          .map(h => (h.cloned.repository.name, h.cloned.at.toString, h.cloned.copies.toString))
-      (on(Machines.grit), on(Machines.engine)) ==> (
-        Vector(
-          ("grit", "/home/laptop/Projects/grit", "/home/laptop/.local/share/grit/copies/grit")
-        ),
-        Vector(("kalandra", "/home/someone/kalandra", "/home/someone/kalandra/.claude/worktrees"))
-      )
-    }
-
-    test("the laptop's clone of grit is where KALANDRA_GRIT_CLONE and KALANDRA_GRIT_COPIES say") {
-      val named = Main.grit(
-        Map(
-          "HOME" -> "/home/laptop",
-          "KALANDRA_GRIT_CLONE" -> "/src/grit",
-          "KALANDRA_GRIT_COPIES" -> "/var/copies"
-        )
-      )
-      (named.at.toString, named.copies.toString) ==> ("/src/grit", "/var/copies")
+    test("grit's machine hosts grit, and serve's hosts kalandra's own") {
+      def on(m: MachineName) = kalandra.hostedOn(m).map(_.work.repository.name)
+      (on(Machines.grit), on(Machines.engine)) ==> (Vector("grit"), Vector("kalandra"))
     }
 
     test(
@@ -267,10 +238,10 @@ object KalandraTests extends TestSuite {
       ) ==> (queries, true, false, false, false)
     }
 
-    test("the laptop's grit clone names scout as what reads its Scala; kalandra's names nothing") {
+    test("grit's work names scout as what reads its Scala; kalandra's names nothing") {
       (
         Grit.sources.map(_.line(Sources.Read.Searching)),
-        OwnClone.sources
+        Own.sources
       ) ==> (
         Some(
           s"${Sources.Lead}`scripts/scout uses` for every use of a definition, or " +
@@ -281,7 +252,7 @@ object KalandraTests extends TestSuite {
     }
 
     test(
-      "the laptop's grit clone stops its copies' builds by a shutdown grit's allowlist clears; kalandra's by none"
+      "grit's work stops its copies' builds by a shutdown grit's allowlist clears; kalandra's by none"
     ) {
       val shutdown = Grit.shutdown
       (
@@ -289,7 +260,7 @@ object KalandraTests extends TestSuite {
         shutdown.exists(s =>
           Kalandra.allowlist(Kalandra.GritRepository).cleared.exists(_.permits(s.command))
         ),
-        OwnClone.shutdown
+        Own.shutdown
       ) ==> (Some(("./mill shutdown", Some("out/mill-daemon"))), true, None)
     }
 

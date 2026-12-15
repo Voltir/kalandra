@@ -1,6 +1,5 @@
 package kalandra.deployment
 
-import java.nio.file.Path
 import java.time.ZoneOffset
 
 import scala.concurrent.duration.DurationInt
@@ -42,7 +41,7 @@ import grit.kit.deployment.{
   Offer,
   Offered,
   Placer,
-  RepositoryClone,
+  RepositoryWork,
   Rounds
 }
 import grit.projects.plugin.{Projects, TurnCommands}
@@ -261,14 +260,12 @@ object Kalandra {
     )
   )
 
-  /** `repository`'s clone at `at`, its working copies under `copies`; grit's read through
-    * [[GritSources]], its builds stopped by [[GritShutdown]].
+  /** How runs work in `repository`: grit's read through [[GritSources]], its builds stopped by
+    * [[GritShutdown]]; no compile checked.
     */
-  def clone(repository: Repository, at: Path, copies: Path): RepositoryClone =
-    RepositoryClone(
+  def work(repository: Repository): RepositoryWork =
+    RepositoryWork(
       repository,
-      at,
-      copies,
       None,
       Option.when(repository == GritRepository)(GritSources),
       Option.when(repository == GritRepository)(GritShutdown)
@@ -461,14 +458,13 @@ object Kalandra {
   /** kalandra over the checkout `checkout`, served on `machines.engine`, its one edge grit's
     * commands edge listening at `at` ([[Mount.edge]]) in the checkout's room, each request from
     * `callers`' caller; a turn there may start one of [[AgentTypes]], a coder in
-    * [[GritRepository]] working in `grit`, its clone on `machines.grit`, or in
-    * [[KalandraRepository]] working in `own`, kalandra's checkout on serve's machine. Why not: as
-    * [[Mount.edge]] refuses `at` or a caller, or as the deployment's parts refuse.
+    * [[GritRepository]], held on `machines.grit`, or in [[KalandraRepository]], held on serve's
+    * machine, each working as [[work]] says in the clone its machine's environment declares
+    * (`GRIT_REPOSITORIES`). Why not: as [[Mount.edge]] refuses `at` or a caller, or as the
+    * deployment's parts refuse.
     */
   def deployment(
       checkout: Directory,
-      own: Directory,
-      grit: RepositoryClone,
       machines: KalandraMachines,
       at: Listen,
       callers: Callers
@@ -501,14 +497,9 @@ object Kalandra {
           identities = identities,
           formats = Formats(_ => Vector.empty),
           subagents = subagents,
-          repositories = Vector(
-            grit, {
-              val at = Path.of(Directory.value(own))
-              clone(KalandraRepository, at, at.resolve(".claude").resolve("worktrees"))
-            }
-          ),
+          repositories = Repositories.map(work),
           machine = machines.engine,
-          holding = Vector(grit.repository -> machines.grit),
+          holding = Vector(GritRepository -> machines.grit),
           runs = machines.runs
         )
         .left

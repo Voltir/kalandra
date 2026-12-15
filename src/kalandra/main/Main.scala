@@ -17,7 +17,7 @@ import grit.core.store.Origin
 import grit.core.visibility.Clearances
 import grit.host.checkout.{LocalInstructions, Redaction}
 import grit.host.machine.{LocalAdmissions, LocalMachine}
-import grit.kit.deployment.{Deployment, RepositoryClone}
+import grit.kit.deployment.Deployment
 import grit.kit.environment.Secrets
 import grit.kit.run.{Kit, KitFailure, LocalEdge, LocalTools}
 
@@ -34,7 +34,8 @@ import kalandra.edge.Mount
   * <directory>`, [[Amendments]]; `kalandra export`, [[Export]], through a running serve. It reads the environment alone: `GRIT_DATABASE_URL` (default
   * [[Main.DefaultDatabase]]; kalandra opens `grit_kalandra`, or a database whose name starts
   * `grit_kalandra_`, and refuses any other, [[Main.environment]]) and `KALANDRA_CHECKOUT`, the grit checkout its
-  * room is (default `$HOME/Projects/grit`); [[grit]]'s clone; and `KALANDRA_LISTEN`, where serve's
+  * room is (default `$HOME/Projects/grit`); the clones this machine holds, `GRIT_REPOSITORIES` and
+  * `GRIT_COPIES` ([[grit.kit.environment.MachineClones.read]]); and `KALANDRA_LISTEN`, where serve's
   * edge listens and where the commands that go through a running serve reach it
   * ([[Mount.listening]]); and `KALANDRA_ENGINE_MACHINE` and `KALANDRA_GRIT_MACHINE`, the machines
   * it runs on, which every machine's environment names alike ([[KalandraMachines.read]]).
@@ -114,32 +115,6 @@ object Main {
       )
     )
 
-  /** kalandra's own checkout, the clone its coders work in, as `env` names it
-    * (`KALANDRA_REPOSITORY`, which `bin/kalandra` sets to the checkout it runs from; else
-    * `Projects/kalandra` in `HOME`), or why it is no directory.
-    */
-  def own(env: Map[String, String]): Either[String, Directory] =
-    Directory.of(
-      env.getOrElse(
-        "KALANDRA_REPOSITORY",
-        s"${env.getOrElse("HOME", "")}/Projects/kalandra"
-      )
-    )
-
-  /** grit's clone on the machine that holds it ([[KalandraMachines.GritMachineVar]]), as `env`
-    * there names it: `KALANDRA_GRIT_CLONE` (else `Projects/grit` in `HOME`), its working copies
-    * under `KALANDRA_GRIT_COPIES` (else `.local/share/grit/copies/grit` in `HOME`). Read on every
-    * machine, it is opened only on that one.
-    */
-  def grit(env: Map[String, String]): RepositoryClone = {
-    val home = env.getOrElse("HOME", "")
-    Kalandra.clone(
-      Kalandra.GritRepository,
-      Path.of(env.getOrElse("KALANDRA_GRIT_CLONE", s"$home/Projects/grit")),
-      Path.of(env.getOrElse("KALANDRA_GRIT_COPIES", s"$home/.local/share/grit/copies/grit"))
-    )
-  }
-
   def main(args: Array[String]): Unit = {
     val ran: Either[String, Unit] = args.toList match {
       case List("serve") => serve(sys.env)
@@ -201,8 +176,7 @@ object Main {
       at <- Mount.listening(env)
       machines <- KalandraMachines.read(env)
       callers <- Mount.callers(Kalandra.Owner, machines.engine, env)
-      own <- own(env)
-      kalandra <- Kalandra.deployment(dir, own, grit(env), machines, at, callers)
+      kalandra <- Kalandra.deployment(dir, machines, at, callers)
     } yield (dir, kalandra)
 
   /** The chat on this terminal, in the checkout's room, until the person quits: on the engine

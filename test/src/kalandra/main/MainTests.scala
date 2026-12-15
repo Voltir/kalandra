@@ -169,8 +169,6 @@ object MainTests extends TestSuite {
       val kalandra = Kalandra
         .deployment(
           dir,
-          KalandraTests.Own,
-          KalandraTests.Grit,
           KalandraTests.Machines,
           KalandraTests.Listening,
           KalandraTests.Calling
