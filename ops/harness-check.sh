@@ -89,6 +89,7 @@ made_db=1
   GRIT_DATABASE_URL="jdbc:postgresql://localhost:5432/$db" KALANDRA_LISTEN="$listen" \
   ANTHROPIC_API_KEY=harness-check-no-key JEV_API_KEY=harness-check-no-key \
   GRIT_MACHINE=local KALANDRA_ENGINE_MACHINE=local KALANDRA_GRIT_MACHINE=laptop \
+  GRIT_REPOSITORIES="kalandra=$wt" GRIT_COPIES="$work/copies" \
   KALANDRA_OWNER_DIGEST="$(d "$work/cred/owner")" KALANDRA_SESSIONS_DIGEST="$(d "$ses")" \
   "$wt/bin/kalandra" serve) >"$work/serve.log" 2>&1 &
 started+=("$!")

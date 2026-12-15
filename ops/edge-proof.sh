@@ -24,7 +24,8 @@
 # spend; the deploys run with a HOME of the proof's own, holding credentials of its own, as live
 # holds its, each with its digest in the copy's .env, never printed: the first deploy makes the
 # command line's again and appends both digests, and the rest keep them. The copy's .env names
-# one other machine, laptop, by a credential of the proof's own, which every deploy leaves as it is.
+# one other machine, laptop, by a credential of the proof's own, which every deploy leaves as it is,
+# and the copy as serve's clone of kalandra, its working copies under the proof's own directory.
 #
 # Into the proof's directory, ${KALANDRA_PROOF_DIR:-$HOME/.cache/kalandra-e7}, it saves the jar it
 # proved (serve.jar), the join script that jar serves (join.sh), grit's forward rewrite at the
@@ -346,7 +347,8 @@ pg psql -U grit -d postgres -q -c "CREATE DATABASE $joindb" >/dev/null
 serve_env=(env -i PATH=/usr/bin:/bin HOME="$work/home" GRIT_JDK_HOME="$GRIT_JDK_HOME" KALANDRA_CHECKOUT="$grit_checkout"
   GRIT_DATABASE_URL="jdbc:postgresql://localhost:5432/$joindb" KALANDRA_LISTEN="$listen"
   ANTHROPIC_API_KEY=edge-proof-no-key JEV_API_KEY=edge-proof-no-key
-  GRIT_MACHINE=local KALANDRA_ENGINE_MACHINE=local KALANDRA_GRIT_MACHINE=laptop)
+  GRIT_MACHINE=local KALANDRA_ENGINE_MACHINE=local KALANDRA_GRIT_MACHINE=laptop
+  GRIT_REPOSITORIES="kalandra=$wt" GRIT_COPIES="$work/copies")
 for missing in KALANDRA_OWNER_DIGEST KALANDRA_SESSIONS_DIGEST; do
   digests=(KALANDRA_OWNER_DIGEST="$(d "$work/cred/a")" KALANDRA_SESSIONS_DIGEST="$(d "$work/cred/b")")
   digests=("${digests[@]/#$missing=*/}")
@@ -431,8 +433,8 @@ own="$dhome/.config/kalandra/credential"; ses="$dhome/.config/grit/credential"
 ( umask 077
   mkdir -p "$(dirname "$own")" "$(dirname "$ses")"
   for c in "$own" "$ses"; do head -c 32 /dev/urandom | base64 | tr -d '=\n' | tr '+/' '-_' >"$c"; done
-  printf 'ANTHROPIC_API_KEY=edge-proof-no-key\nJEV_API_KEY=edge-proof-no-key\nGRIT_MACHINE=local\nKALANDRA_ENGINE_MACHINE=local\nKALANDRA_GRIT_MACHINE=laptop\nKALANDRA_OWNER_DIGEST=%s\nKALANDRA_SESSIONS_DIGEST=%s\nKALANDRA_MACHINES=laptop:%s\n' \
-    "$(d "$own")" "$(d "$ses")" "$(d "$work/cred/laptop")" >"$clone/.env" )
+  printf 'ANTHROPIC_API_KEY=edge-proof-no-key\nJEV_API_KEY=edge-proof-no-key\nGRIT_MACHINE=local\nKALANDRA_ENGINE_MACHINE=local\nKALANDRA_GRIT_MACHINE=laptop\nGRIT_REPOSITORIES=kalandra=%s\nGRIT_COPIES=%s\nKALANDRA_OWNER_DIGEST=%s\nKALANDRA_SESSIONS_DIGEST=%s\nKALANDRA_MACHINES=laptop:%s\n' \
+    "$clone" "$work/copies" "$(d "$own")" "$(d "$ses")" "$(d "$work/cred/laptop")" >"$clone/.env" )
 machines_line="KALANDRA_MACHINES=laptop:$(d "$work/cred/laptop")"
 cat >"$work/shim/claude" <<'SH'
 #!/usr/bin/env bash
