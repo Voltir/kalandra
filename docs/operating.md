@@ -25,9 +25,8 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   run anywhere else would read public rows alone.
 - **Its models.** Its own turns run on Claude through Anthropic's API (`ANTHROPIC_API_KEY`), a day's
   spend capped. A turn may start a subagent (`kalandra.deployment.Kalandra.AgentTypes`): a coder in
-  `grit` on DeepSeek, or in `kalandra` (its own checkout, `KALANDRA_REPOSITORY`, which `bin/kalandra`
-  sets to the checkout it runs from) on GLM, each through OpenRouter (`OPENROUTER_API_KEY`), working
-  in a worktree of that repository's clone and committing on its own `grit/*` branch, never
+  `grit` on DeepSeek, or in `kalandra` on GLM, each through OpenRouter (`OPENROUTER_API_KEY`), working
+  in a worktree of that repository's clone on the machine holding it and committing on its own `grit/*` branch, never
   pushing; or a specialist on Claude Haiku, offered no tool. Both repositories are labelled
   internal, and their files believed at most at member.
 - **Its machines.** Two, named in `.env` on every machine alike, since every command that
@@ -38,9 +37,13 @@ as unseen deployment code: what grit keeps `private[grit]` is not visible here.
   start, naming the variable, when either is unset or no machine's name, or when both name one
   machine. Changing the engine's orphans every live claim, whose holders begin with it, unless a
   data update rewrites them. `bin/kalandra machine` runs the grit machine's workflows there,
-  beside serve, on the same database over a forward bound to that machine's loopback. Its clone
-  is `KALANDRA_GRIT_CLONE` (default `$HOME/Projects/grit`), its worktrees under
-  `KALANDRA_GRIT_COPIES` (default `$HOME/.local/share/grit/copies/grit`). Like every command on
+  beside serve, on the same database over a forward bound to that machine's loopback. Each
+  machine names the clones it holds in its own `.env`: `GRIT_REPOSITORIES`, `name=path` items
+  joined by commas (`kalandra=<its checkout>` on the engine's machine, `grit=<grit's checkout>` on
+  the grit machine), each a checkout whose tree, index and HEAD grit never touches; runs work in
+  worktrees of it under `GRIT_COPIES` (default `$XDG_DATA_HOME/grit/copies`, else
+  `$HOME/.local/share/grit/copies`). A machine that changes either drains its live runs first, so
+  that no working copy is left under an old root. Like every command on
   every machine, it reads its keys and database login from the checkout's `.env`, mode 600
   (`GRIT_DATABASE_URL` there, as the database is not that machine's), and opens only on the grit
   build serve last started with: build it at the commit serve was built from, from a clean tree.
